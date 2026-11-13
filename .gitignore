@@ -1,0 +1,20 @@
+# Secrets & local user settings
+.env
+settings.json
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Generated jobs, outputs & temporary renders
+jobs/
+output/
+work/
+final.mp4
+*.tmp*
+*.raw.mp4
+*.video.mp4

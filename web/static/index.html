@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShortForge Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <circle cx="16" cy="7" r="4.2"/>
+          <line x1="16" y1="11.2" x2="16" y2="21"/>
+          <line x1="16" y1="14" x2="9.5" y2="18"/>
+          <line x1="16" y1="14" x2="23" y2="10"/>
+          <line x1="16" y1="21" x2="11.5" y2="28.5"/>
+          <line x1="16" y1="21" x2="20.5" y2="28.5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">ShortForge Studio</div>
+        <div class="brand-sub">Tự động hóa video ngắn 9:16 đa phong cách</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-btn active" data-tab="studio">Studio &amp; Jobs</button>
+      <button class="nav-btn" data-tab="outputs">Thư viện Output</button>
+      <button class="nav-btn" data-tab="audio">Nhạc &amp; SFX</button>
+      <button class="nav-btn" data-tab="settings">Cài đặt</button>
+    </nav>
+
+    <div class="health-bar" id="healthBar">
+      <span class="pill muted">Đang kiểm tra...</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: STUDIO & JOBS -->
+    <section class="tab-panel active" id="tab-studio">
+      <div class="studio-grid">
+        <!-- LEFT SIDEBAR: CREATE & JOB LIST -->
+        <aside class="panel left-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>Tạo video mới</h2>
+              <button class="btn-link" id="toggleBatchBtn">+ Hàng loạt</button>
+            </div>
+            <div id="singleCreateBox">
+              <textarea id="ideaInput" rows="3" placeholder="Nhập ý tưởng video... Ví dụ: Vì sao ngủ trưa 20 phút lại hiệu quả?"></textarea>
+              <div class="btn-stack">
+                <button class="btn primary" id="btnCreateAuto">Chạy AI → Video</button>
+                <div class="btn-row">
+                  <button class="btn secondary" id="btnCreateScript">Chỉ tạo Kịch bản</button>
+                  <button class="btn accent-outline" id="btnCreateManual">Thủ công (Không AI)</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="batchCreateBox" class="hidden">
+              <div class="batch-mode-tabs">
+                <button type="button" class="batch-tab active" data-batch-tab="ideas">Ý tưởng (AI)</button>
+                <button type="button" class="batch-tab" data-batch-tab="scripts">Nhiều Script (JSON)</button>
+              </div>
+              <div id="batchIdeasPane">
+                <textarea id="batchInput" rows="5" placeholder="Mỗi dòng một ý tưởng..."></textarea>
+                <div class="btn-row" style="margin-top:8px;">
+                  <button class="btn secondary" id="btnLoadTopics">Nạp từ topics.txt</button>
+                  <button class="btn primary" id="btnRunBatch">Chạy hàng loạt</button>
+                </div>
+              </div>
+              <div id="batchScriptsPane" class="hidden">
+                <p class="small muted" style="margin:6px 0 10px;">Thêm nhiều kịch bản JSON cùng lúc (từ file .json hoặc dán trực tiếp) để tạo job và render hàng loạt không qua AI.</p>
+                <div class="btn-stack">
+                  <button type="button" class="btn primary" id="btnOpenBatchScriptsModal">+ Nhập nhiều Script</button>
+                  <label class="btn secondary file-btn">
+                    Chọn nhiều file .json
+                    <input type="file" id="quickBatchScriptFiles" accept=".json" multiple hidden />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card jobs-card">
+            <div class="card-header">
+              <h2>Danh sách Jobs</h2>
+              <button class="btn-icon" id="btnRefreshJobs" title="Làm mới">↻</button>
+            </div>
+            <input type="search" id="jobSearch" placeholder="Tìm job theo tên hoặc ý tưởng..." />
+            <div id="jobsList" class="jobs-list"></div>
+          </div>
+        </aside>
+
+        <!-- CENTER: WORKSPACE -->
+        <section class="panel center-panel" id="workspacePanel">
+          <div class="empty-state" id="workspaceEmpty">
+            <div class="empty-icon">🎬</div>
+            <h3>Chọn một job hoặc tạo mới</h3>
+            <p>Bạn có thể dùng AI phân tích &amp; viết kịch bản tự động, hoặc chọn <b>Thủ công (Không AI)</b> để tự soạn kịch bản và xuất video ngay.</p>
+          </div>
+
+          <div id="workspaceContent" class="hidden">
+            <div class="job-header card">
+              <div class="job-title-row">
+                <div>
+                  <h2 id="wsIdeaTitle">—</h2>
+                  <div class="mono muted small" id="wsSlug">—</div>
+                </div>
+                <div class="job-actions">
+                  <button class="btn secondary small" id="btnRunAnalyze" title="Phân tích lại Brief bằng AI">1. Brief</button>
+                  <button class="btn secondary small" id="btnRunScript" title="Viết lại kịch bản bằng AI">2. Kịch bản AI</button>
+                  <button class="btn primary small" id="btnRunRender" title="Render video từ script.json hiện tại">3. Render Video</button>
+                  <button class="btn danger small" id="btnDeleteJob" title="Xóa job">Xóa</button>
+                </div>
+              </div>
+
+              <div id="wsProgressWrap" class="progress-wrap hidden">
+                <div class="progress-top">
+                  <span id="wsProgressStage">Đang xử lý...</span>
+                  <span id="wsProgressPct">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="wsProgressFill" style="width:0%"></div>
+                </div>
+              </div>
+
+              <div class="subtabs">
+                <button class="subtab active" data-subtab="script">Kịch bản &amp; Cảnh</button>
+                <button class="subtab" data-subtab="brief">Brief &amp; Caption</button>
+                <button class="subtab" data-subtab="log">Nhật ký</button>
+              </div>
+            </div>
+
+            <!-- SUBTAB: SCRIPT EDITOR -->
+            <div class="subtab-panel active" id="subtab-script">
+              <div class="card">
+                <div class="editor-toolbar">
+                  <div class="metrics-row">
+                    <span class="pill" id="estDurationPill">Ước tính: 0s</span>
+                    <span class="pill muted" id="sceneCountPill">0 cảnh</span>
+                  </div>
+                  <div class="btn-row">
+                    <button class="btn secondary small" id="btnToggleRawJson">JSON thô</button>
+                    <button class="btn secondary small" id="btnCreateStarterScript" title="Tạo khung mẫu nếu chưa có">Mẫu có sẵn</button>
+                    <button class="btn secondary small" id="btnSaveScript">Lưu kịch bản</button>
+                    <button class="btn primary small" id="btnSaveAndRender">Lưu &amp; Render</button>
+                  </div>
+                </div>
+
+                <div id="scriptWarnings" class="alert warning hidden"></div>
+
+                <!-- VISUAL EDITOR -->
+                <div id="visualScriptEditor">
+                  <div class="meta-grid">
+                    <div class="field">
+                      <label>Tiêu đề Intro (tối đa 25 ký tự)</label>
+                      <input type="text" id="scTitleText" maxlength="25" placeholder="Tiêu đề mở đầu..." />
+                    </div>
+                    <div class="field">
+                      <label>Thời lượng Intro (s)</label>
+                      <input type="number" id="scTitleDur" step="0.5" min="0" max="10" value="3.0" />
+                    </div>
+                    <div class="field">
+                      <label>Kiểu Intro</label>
+                      <select id="scTitleStyle">
+                        <option value="stick">Người que (stick)</option>
+                        <option value="simple">Chữ tối giản (simple)</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>Chữ Outro</label>
+                      <input type="text" id="scOutroText" placeholder="Theo dõi thêm nhé!" />
+                    </div>
+                    <div class="field">
+                      <label>Thời lượng Outro (s)</label>
+                      <input type="number" id="scOutroDur" step="0.5" min="0" max="10" value="2.5" />
+                    </div>
+                    <div class="field">
+                      <label>Nhạc nền (tùy chọn)</label>
+                      <select id="scMusicSelect">
+                        <option value="">Tự động (ngẫu nhiên trong music/)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="scenes-head">
+                    <h3>Danh sách cảnh (Scenes)</h3>
+                    <button class="btn secondary small" id="btnAddScene">+ Thêm cảnh</button>
+                  </div>
+                  <div id="scenesContainer" class="scenes-list"></div>
+                </div>
+
+                <!-- RAW JSON EDITOR -->
+                <div id="rawJsonEditor" class="hidden">
+                  <textarea id="rawScriptTextarea" class="code-area" rows="22"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUBTAB: BRIEF & CAPTION -->
+            <div class="subtab-panel" id="subtab-brief">
+              <div class="card">
+                <div class="card-header">
+                  <h3>Caption &amp; Hashtags (caption.txt)</h3>
+                  <div class="btn-row">
+                    <button class="btn secondary small" id="btnCopyCaption">Copy</button>
+                    <button class="btn primary small" id="btnSaveCaption">Lưu Caption</button>
+                  </div>
+                </div>
+                <textarea id="captionTextarea" rows="5" placeholder="Chưa có caption..."></textarea>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h3>Brief phân tích (brief.json)</h3>
+                  <button class="btn primary small" id="btnSaveBrief">Lưu Brief</button>
+                </div>
+                <textarea id="briefTextarea" class="code-area" rows="14" placeholder="Chưa có brief.json (chạy bước Phân tích hoặc tự nhập JSON)..."></textarea>
+              </div>
+            </div>
+
+            <!-- SUBTAB: LOG -->
+            <div class="subtab-panel" id="subtab-log">
+              <div class="card">
+                <div class="card-header">
+                  <h3>Nhật ký xử lý (log.txt)</h3>
+                  <button class="btn secondary small" id="btnRefreshLog">Tải lại</button>
+                </div>
+                <pre id="logOutput" class="log-box"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT PANEL: VIDEO PREVIEW -->
+        <aside class="panel right-panel">
+          <div class="card preview-card">
+            <div class="card-header">
+              <h2>Xem trước Video</h2>
+              <div id="jobDownloadGroup" class="download-group hidden">
+                <select id="jobDownloadSpeed" class="speed-select" title="Tốc độ video khi tải về">
+                  <option value="0.75">0.75x</option>
+                  <option value="1" selected>1.0x (Gốc)</option>
+                  <option value="1.1">1.1x</option>
+                  <option value="1.25">1.25x</option>
+                  <option value="1.5">1.5x</option>
+                  <option value="1.75">1.75x</option>
+                  <option value="2">2.0x</option>
+                </select>
+                <a id="btnDownloadJobVideo" class="btn secondary small" download>Tải MP4</a>
+              </div>
+            </div>
+            <div id="videoPlaceholder" class="video-placeholder">
+              <span>Chưa có video</span>
+              <small>Chạy pipeline hoặc nhấn Render Video để xem trước</small>
+            </div>
+            <video id="jobVideoPlayer" class="video-player hidden" controls playsinline></video>
+            <div id="videoMeta" class="video-meta muted small"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: OUTPUTS -->
+    <section class="tab-panel" id="tab-outputs">
+      <div class="card">
+        <div class="card-header">
+          <h2>Thư viện Video đã xuất (output/)</h2>
+          <button class="btn secondary small" id="btnRefreshOutputs">Làm mới</button>
+        </div>
+        <div id="outputsGrid" class="outputs-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MUSIC & SFX -->
+    <section class="tab-panel" id="tab-audio">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <h2>Nhạc nền (music/)</h2>
+            <label class="btn primary small file-btn">
+              + Tải nhạc lên
+              <input type="file" id="musicUploadInput" accept=".mp3,.wav,.m4a" hidden />
+            </label>
+          </div>
+          <div id="musicList" class="asset-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Hiệu ứng âm thanh (sfx/)</h2>
+            <button class="btn secondary small" id="btnRegenSfx">Tạo lại SFX mặc định</button>
+          </div>
+          <div id="sfxList" class="asset-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS -->
+    <section class="tab-panel" id="tab-settings">
+      <form id="settingsForm" class="settings-grid">
+        <div class="card">
+          <h2>Cấu hình AI</h2>
+          <div class="field">
+            <label>Nhà cung cấp AI</label>
+            <select id="setAiProvider">
+              <option value="anthropic">Anthropic (Claude)</option>
+              <option value="openai_compatible">OpenAI-compatible (OpenAI, Gemini, DeepSeek, Ollama...)</option>
+            </select>
+          </div>
+
+          <div id="anthropicFields">
+            <div class="field">
+              <label>Anthropic API Key <span id="anthropicKeyStatus" class="muted small"></span></label>
+              <input type="password" id="setAnthropicKey" placeholder="Nhập key mới để cập nhật (để trống nếu giữ nguyên)" autocomplete="off" />
+            </div>
+          </div>
+
+          <div id="openaiFields" class="hidden">
+            <div class="preset-row">
+              <span class="small muted">Preset nhanh:</span>
+              <button type="button" class="chip" data-preset="openai">OpenAI</button>
+              <button type="button" class="chip" data-preset="gemini">Gemini</button>
+              <button type="button" class="chip" data-preset="deepseek">DeepSeek</button>
+              <button type="button" class="chip" data-preset="ollama">Ollama Local</button>
+            </div>
+            <div class="field">
+              <label>OpenAI-compatible API Key <span id="openaiKeyStatus" class="muted small"></span></label>
+              <input type="password" id="setOpenaiKey" placeholder="Nhập API key mới (để trống nếu giữ nguyên)" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label>Base URL (bỏ trống nếu dùng OpenAI mặc định)</label>
+              <input type="text" id="setOpenaiBaseUrl" placeholder="https://generativelanguage.googleapis.com/v1beta/openai/" />
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label>Model Viết (MODEL_WRITE)</label>
+              <input type="text" id="setModelWrite" />
+            </div>
+            <div class="field">
+              <label>Model Duyệt (MODEL_REVIEW)</label>
+              <input type="text" id="setModelReview" />
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label>Số lần thử lại tối đa</label>
+              <input type="number" id="setMaxAttempts" min="1" max="10" />
+            </div>
+            <div class="field checkbox-field">
+              <label>
+                <input type="checkbox" id="setWebSearch" />
+                Cho phép AI tra cứu web (chỉ Anthropic)
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Giọng nói, Thời lượng &amp; Âm thanh</h2>
+          <div class="two-col">
+            <div class="field">
+              <label>Giọng đọc mặc định</label>
+              <select id="setVoice"></select>
+            </div>
+            <div class="field">
+              <label>Tốc độ giọng (vd: +0%, +10%, -5%)</label>
+              <input type="text" id="setRate" />
+            </div>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label>Thời lượng tối thiểu (giây)</label>
+              <input type="number" id="setMinSec" min="5" max="180" />
+            </div>
+            <div class="field">
+              <label>Thời lượng tối đa (giây)</label>
+              <input type="number" id="setMaxSec" min="10" max="300" />
+            </div>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label>Tốc độ ước tính (từ/giây)</label>
+              <input type="number" id="setWps" step="0.1" min="1" max="10" />
+            </div>
+            <div class="field">
+              <label>Khoảng nghỉ sau mỗi cảnh (giây)</label>
+              <input type="number" id="setPad" step="0.1" min="0" max="3" />
+            </div>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label>Âm lượng nhạc nền (0.0 – 1.0)</label>
+              <input type="number" id="setBgmVol" step="0.05" min="0" max="1" />
+            </div>
+            <div class="field">
+              <label>Âm lượng hiệu ứng SFX (0.0 – 1.0)</label>
+              <input type="number" id="setSfxVol" step="0.05" min="0" max="1" />
+            </div>
+          </div>
+
+          <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+            <button type="submit" class="btn primary">Lưu cấu hình</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- MODAL: BATCH SCRIPTS -->
+  <div id="batchScriptsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="batchModalTitle">Thêm nhiều Script để Render hàng loạt</h2>
+          <div class="small muted">Dán nhiều JSON script hoặc chọn nhiều file .json, kiểm tra nhanh rồi tạo &amp; render tất cả cùng lúc.</div>
+        </div>
+        <button type="button" class="btn-icon" id="btnCloseBatchScriptsModal" title="Đóng">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="batch-import-box">
+          <div class="btn-row" style="margin-bottom:8px;">
+            <label class="btn secondary small file-btn">
+              + Chọn nhiều file .json
+              <input type="file" id="modalBatchScriptFiles" accept=".json" multiple hidden />
+            </label>
+            <button type="button" class="btn secondary small" id="btnAddScriptSlot">+ Thêm ô Script mới</button>
+            <button type="button" class="btn secondary small" id="btnAddSampleScriptSlot">+ Thêm mẫu Cream</button>
+          </div>
+          <textarea id="bulkScriptPasteInput" class="code-area" rows="4" placeholder='Dán nhanh mảng JSON [{...}, {...}] hoặc nhiều object {...} liên tiếp vào đây, rồi bấm "Nạp vào danh sách"...'></textarea>
+          <div class="btn-row" style="margin-top:6px; justify-content:flex-end;">
+            <button type="button" class="btn secondary small" id="btnParseBulkScripts" style="flex:0 0 auto;">Nạp vào danh sách ↓</button>
+          </div>
+        </div>
+
+        <div id="batchScriptsList" class="batch-scripts-list"></div>
+      </div>
+
+      <div class="modal-foot">
+        <div class="batch-foot-left">
+          <span id="batchScriptsSummary" class="pill muted">0 script</span>
+          <label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="batchScriptsAutoRender" checked style="width:auto;" />
+            Tự động Render ngay
+          </label>
+        </div>
+        <div class="btn-row" style="flex:0 0 auto;">
+          <button type="button" class="btn danger small" id="btnClearBatchScripts">Xóa tất cả</button>
+          <button type="button" class="btn secondary small" id="btnCancelBatchScripts">Hủy</button>
+          <button type="button" class="btn primary" id="btnSubmitBatchScripts">Tạo &amp; Render hàng loạt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

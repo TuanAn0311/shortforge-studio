@@ -1,0 +1,29 @@
+{
+  "name": "Cú Thông Minh",
+  "canvas": 540,
+  "poses": {
+    "idea_bulb": "có ý tưởng",
+    "idea_jump": "nhảy vui",
+    "idea_question": "đặt câu hỏi",
+    "idea_reading": "đọc sách",
+    "idea_thankyou": "cảm ơn",
+    "idea_thumbs": "giơ ngón cái",
+    "react_angry": "tức giận",
+    "react_cheer": "phấn khích",
+    "react_confident": "tự tin",
+    "react_sad": "buồn",
+    "react_shock": "sốc",
+    "react_sleepy": "buồn ngủ",
+    "react_surprised": "bất ngờ",
+    "react_worried": "lo lắng",
+    "talk_laugh": "cười",
+    "talk_normal": "nói bình thường",
+    "talk_open": "đang nói",
+    "teach_chart": "thuyết trình, chỉ biểu đồ",
+    "teach_down": "chỉ xuống",
+    "teach_explain": "giải thích",
+    "teach_left": "chỉ trái",
+    "teach_right": "chỉ phải",
+    "teach_up": "chỉ lên"
+  }
+}
