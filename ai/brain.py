@@ -16,7 +16,7 @@ Chỉ trả về JSON hợp lệ, không markdown:
   "facts_to_check": ["khẳng định cần kiểm chứng, để [] nếu không có"],
   "tone": "vui | nghiêm túc | châm biếm | ấm áp",
   "visual_motifs": ["2 đến 4 biểu tượng gợi ý, ví dụ: cốc cà phê, dấu hỏi, đồng hồ"],
-  "title": "tiêu đề tối đa 25 ký tự",
+  "title": "tiêu đề ngắn tối đa 60 ký tự",
   "caption": "mô tả bài đăng 1 đến 2 câu",
   "hashtags": ["#..."]
 }"""
@@ -25,7 +25,7 @@ WRITE_SYS_VISUAL = """Bạn là biên kịch video ngắn dọc tiếng Việt t
 Chỉ trả về JSON hợp lệ, không markdown:
 {
   "render_mode": "visual",
-  "title": {"text": "tối đa 25 ký tự", "duration": 2.5, "style": "simple"},
+  "title": {"text": "tối đa 60 ký tự", "duration": 2.5, "style": "simple"},
   "outro": {"text": "câu kết ngắn", "duration": 2.0},
   "scenes": [
     {
@@ -57,7 +57,7 @@ Quy tắc:
 WRITE_SYS_STICK = """Bạn là biên kịch video ngắn dọc tiếng Việt với nhân vật người que. Viết kịch bản từ brief.
 Chỉ trả về JSON hợp lệ, không markdown:
 {
-  "title": {"text": "tối đa 25 ký tự", "duration": 3.0, "style": "stick"},
+  "title": {"text": "tối đa 60 ký tự", "duration": 3.0, "style": "stick"},
   "outro": {"text": "câu kết ngắn", "duration": 2.5},
   "scenes": [
     {
@@ -98,15 +98,41 @@ MASCOT_POSES = [
 ]
 
 WRITE_SYS_CREAM = """Bạn là biên kịch video ngắn tiếng Việt phong cách tin nhanh, nền kem, có nhân vật dẫn chuyện.
-Chỉ trả về JSON hợp lệ, không markdown (gồm render_mode="cream", title, outro={"file": "cu_outro.mp4", "text": "Theo dõi Cú Thông Minh nhé!", "duration": 4.0}, scenes, caption, hashtags). Mỗi cảnh có:
-{"layout": "card|pills|icons|figure", "tag": "nhãn nhỏ, tùy chọn", "date": "dd/mm/yyyy, tùy chọn",
+Chỉ trả về JSON hợp lệ, không markdown (gồm render_mode="cream", title={"text": "tối đa 60 ký tự", "duration": 2.5, "style": "hook", "emojis": ["1 đến 2 emoji liên quan chủ đề"], "mascot_pose": "react_surprised hoặc idea_jump"}, outro={"file": "cu_outro.mp4", "text": "Theo dõi Cú Thông Minh nhé!", "duration": 4.0}, scenes, caption, hashtags). Mỗi cảnh có:
+{"layout": "bignum|bars|steps|compare|checklist|quote|timeline|ranking|progress|grid|versus|myth|question|bubble|highlight|card|pills|icons|figure",
+ "accent": "orange|green|gold|blue|purple (tùy chọn)", "tag": "nhãn nhỏ, tùy chọn", "date": "dd/mm/yyyy, tùy chọn",
  "mascot": "cu-thong-minh", "mascot_pose": "pose hợp lệ",
  "emphasis": ["1 đến 3 từ nhấn, phải xuất hiện trong voice_text"],
  "brands": ["tên thương hiệu nếu có"], "sfx": true, "voice_text": "lời thoại tiếng Việt",
+ "big": 80, "unit": "% hoặc ngày/phút", "caption": "giải thích ngắn dưới số lớn (layout=bignum)",
+ "bars": [["Nhãn A", 30], ["Nhãn B", 75]],
+ "steps": ["Bước 1 ngắn gọn", "Bước 2", "Bước 3"],
+ "left": {"title": "Cách A", "items": ["ý 1", "ý 2"]}, "right": {"title": "Cách B", "items": ["ý 1", "ý 2"]},
+ "checks": ["Việc cần làm 1", "Việc cần làm 2", "Việc cần làm 3"],
+ "quote": "Một câu nhận định đắt giá ngắn gọn", "who": "Cú Thông Minh hoặc tên nguồn",
  "card": {"author": "...", "handle": "@...", "text": "...", "highlight": "cụm nằm trong text", "footer": "..."},
- "pills": ["2 đến 3 mục"], "left": "một emoji", "right_label": "chữ ngắn", "visual": {"emoji": "một emoji"}}
+ "pills": ["2 đến 3 mục"], "left_emoji": "một emoji (hoặc key left cho layout=icons)", "right_label": "chữ ngắn", "visual": {"emoji": "một emoji"}}
 Chỉ điền các trường tương ứng với layout của cảnh.
-Quy tắc: 6 đến 8 cảnh; cảnh 1 là hook; dùng ít nhất 3 layout khác nhau; mỗi cảnh một ý;
+Chọn layout theo loại thông tin:
+- bignum: một con số/tỷ lệ/thời gian đáng nhớ (big, unit, caption).
+- bars: so sánh số liệu giữa 2 đến 4 nhóm (bars, unit tùy chọn).
+- steps: quy trình có thứ tự 3 đến 4 bước (steps).
+- compare: so sánh ưu nhược điểm 2 cột đối lập (left, right).
+- checklist: liệt kê 3 đến 4 việc cần làm (checks).
+- quote: một nhận định/triết lý cần nhấn mạnh (quote, who).
+- timeline: các mốc thời gian hoặc diễn tiến. items: [{"when": "...", "text": "..."}], tối đa 4.
+- ranking: xếp hạng. items: ["...", ...], tối đa 4. reveal: "top" hoặc "bottom".
+- progress: một tỉ lệ phần trăm (0 đến 100). value, label, variant: "bar" hoặc "ring".
+- grid: 2 đến 4 ý ngắn. cells: [{"big": "...", "small": "..."}].
+- versus: hai khái niệm đối đầu. a, b (mỗi bên tối đa 3 từ).
+- myth: hiểu lầm và sự thật. rows: [{"myth": "...", "fact": "..."}], tối đa 3 cặp, mỗi câu một dòng.
+- question: đặt câu hỏi rồi trả lời. question, answer.
+- bubble: Cú nói chuyện trực tiếp với người xem. text, tối đa 30 từ.
+- highlight: một câu lớn có một từ được đánh dấu. text, mark (từ phải nằm nguyên trong text).
+- figure và icons chỉ dùng để chuyển cảnh hoặc nhấn cảm xúc (tối đa ~30% số cảnh).
+Mọi layout đều có thể thêm accent: orange, green, gold, blue, purple.
+Chọn layout khác nhau cho các cảnh liền kề. Dùng ít nhất 5 layout khác nhau trong video.
+Quy tắc chung: 6 đến 8 cảnh; cảnh 1 là hook; mỗi cảnh một ý;
 nội dung card do bạn viết, không sao chép nguyên văn từ nguồn thật; mascot_pose đổi xen kẽ;
 không tự đặt tên mascot hoặc pose mới. Không đưa khẳng định không có trong brief."""
 WRITE_SYS_CREAM += "\nmascot_pose chỉ được là một trong: " + ", ".join(MASCOT_POSES)
@@ -168,7 +194,7 @@ def review_script(
 def default_manual_script(idea: str = "Ý tưởng video mới") -> dict[str, Any]:
     """Kịch bản mẫu hợp lệ theo kiểu thẻ hình và từ khóa, dùng để chỉnh tay không cần AI."""
     clean = idea.strip() or "chủ đề thú vị này"
-    short_title = clean[:25]
+    short_title = clean[:60]
     kw_topic = " ".join(clean.split()[:3]).upper() or "CHỦ ĐỀ MỚI"
     return {
         "render_mode": "visual",

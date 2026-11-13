@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.config import Settings, load_settings
+from media.cream_layouts_ext import NEW_REQUIRED
 
 POSES = {"stand", "wave", "point", "cheer", "walk"}
 FACES = {"happy", "surprised", "sad"}
@@ -11,6 +12,7 @@ ICONS = {"question", "check", "warning"}
 RENDER_MODES = {"visual", "stick", "cream"}
 MAX_KEYWORD_WORDS = 3
 MAX_KEYWORDS = 4
+MAX_TITLE_CHARS = 60
 
 
 def _mode(cfg: dict[str, Any], s: Settings) -> str:
@@ -77,8 +79,8 @@ def validate_script(
     errs: list[str] = []
 
     title = cfg.get("title") or {}
-    if len(str(title.get("text", ""))) > 25:
-        errs.append("tiêu đề dài quá 25 ký tự")
+    if len(str(title.get("text", ""))) > MAX_TITLE_CHARS:
+        errs.append(f"tiêu đề dài quá {MAX_TITLE_CHARS} ký tự")
 
     scenes = cfg.get("scenes") or []
     if not scenes:
@@ -120,12 +122,52 @@ def validate_script(
     if strict_scene_count and shakes > 2:
         errs.append("có quá 2 cảnh rung")
 
+    if strict_scene_count and mode == "cream" and scenes:
+        errs.extend(layout_problems(scenes))
+
     if scenes and strict_duration:
         total = estimate_seconds(cfg, s)
         if not s.min_sec <= total <= s.max_sec:
             errs.append(f"độ dài ước tính {total:.0f} giây, cần từ {s.min_sec} đến {s.max_sec}")
 
     return errs
+
+
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "bignum": ("big",),
+    "bars": ("bars",),
+    "steps": ("steps",),
+    "compare": ("left", "right"),
+    "checklist": ("checks",),
+    "quote": ("quote",),
+    "card": ("card",),
+    "pills": ("pills",),
+    **{k: tuple(v) for k, v in NEW_REQUIRED.items()},
+}
+ICONIC = {"figure", "icons"}
+
+
+def layout_problems(scenes: list[dict[str, Any]]) -> list[str]:
+    """Kiểm tra trường bắt buộc và độ đa dạng của layout trong kịch bản cream."""
+    probs: list[str] = []
+    layouts: list[str] = []
+    for i, sc in enumerate(scenes, 1):
+        lay = str(sc.get("layout") or "figure").strip()
+        layouts.append(lay)
+        for field in REQUIRED_FIELDS.get(lay, ()):
+            val = sc.get(field)
+            if val is None or val == "" or val == [] or val == {}:
+                probs.append(f"cảnh {i} (layout={lay}) thiếu trường '{field}'")
+    if len(scenes) >= 4:
+        iconic_cnt = sum(1 for lay in layouts if lay in ICONIC)
+        if iconic_cnt > len(scenes) * 0.45:
+            probs.append(
+                f"quá nhiều cảnh chỉ dùng icon/figure ({iconic_cnt}/{len(scenes)}); "
+                "nên dùng bignum, bars, steps, compare, checklist hoặc quote"
+            )
+        if len(set(layouts)) < 3:
+            probs.append("nên dùng ít nhất 3 loại layout khác nhau trong video")
+    return probs
 
 
 def script_warnings(cfg: dict[str, Any], settings: Settings | None = None) -> list[str]:
@@ -141,6 +183,9 @@ def script_warnings(cfg: dict[str, Any], settings: Settings | None = None) -> li
     shakes = sum(1 for sc in scenes if sc.get("shake"))
     if mode == "stick" and shakes > 2:
         warns.append(f"Có {shakes} cảnh rung (khuyến nghị tối đa 2).")
+
+    if mode == "cream" and scenes:
+        warns.extend(layout_problems(scenes))
 
     if mode == "visual":
         for i, sc in enumerate(scenes, 1):

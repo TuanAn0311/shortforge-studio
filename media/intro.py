@@ -8,7 +8,7 @@ W, H, FPS = 1080, 1920, 30
 BG = (255, 255, 255)
 INK = (25, 25, 25)
 TITLE_SIZE = 120     # cỡ chữ tiêu đề (px)
-WRAP = 13            # số ký tự tối đa mỗi dòng
+WRAP = 15            # số ký tự tối đa mỗi dòng
 IN_T = 0.6           # thời gian hiện chữ (giây)
 OUT_T = 0.35         # thời gian mờ dần cuối đoạn (giây)
 TITLE_Y = 0.42       # vị trí dọc của tiêu đề (tỉ lệ chiều cao)
@@ -46,7 +46,8 @@ def draw_frame(lines, t, duration):
     e = ease(p)
     fade = min(1.0, max(0.0, (duration - t) / OUT_T))
     alpha = e * fade
-    font = load_font(int(TITLE_SIZE * (0.85 + 0.15 * e)))
+    base_size = TITLE_SIZE if len(lines) <= 2 else max(72, int(TITLE_SIZE * 2.4 / len(lines)))
+    font = load_font(int(base_size * (0.85 + 0.15 * e)))
 
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)

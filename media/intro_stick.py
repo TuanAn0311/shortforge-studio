@@ -17,7 +17,8 @@ def ease(t):
 
 
 def draw_title(img, lines, alpha, scale_e):
-    font = intro.load_font(int(intro.TITLE_SIZE * (0.85 + 0.15 * scale_e)))
+    base_size = intro.TITLE_SIZE if len(lines) <= 2 else max(72, int(intro.TITLE_SIZE * 2.4 / len(lines)))
+    font = intro.load_font(int(base_size * (0.85 + 0.15 * scale_e)))
     d = ImageDraw.Draw(img)
     text = "\n".join(lines)
     if text:

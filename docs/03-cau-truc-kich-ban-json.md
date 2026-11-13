@@ -10,7 +10,7 @@ Tài liệu này giúp bạn tự soạn hoặc chỉnh sửa nhiều file kịc
 {
   "render_mode": "cream",
   "title": {
-    "text": "Tiêu đề tối đa 25 ký tự",
+    "text": "Tiêu đề tối đa 60 ký tự",
     "duration": 2.5,
     "style": "simple"
   },
@@ -30,8 +30,8 @@ Tài liệu này giúp bạn tự soạn hoặc chỉnh sửa nhiều file kịc
 
 ### Lưu ý các trường chung
 - `render_mode`: `"cream"` | `"visual"` | `"stick"`. Nếu bỏ trống sẽ lấy theo cấu hình mặc định của hệ thống.
-- `title.text`: Tối đa **25 ký tự**. Đặt `duration: 0` (hoặc bỏ trống `text`) nếu muốn bỏ qua đoạn mở đầu.
-- `title.style`: `"simple"` (chữ tối giản) hoặc `"stick"` (người que đi vào & nhảy).
+- `title.text`: Tối đa **60 ký tự**. Đặt `duration: 0` (hoặc bỏ trống `text`) nếu muốn bỏ qua đoạn mở đầu.
+- `title.style`: `"hook"` (nền vàng tia sáng xoay, chữ đập vào + rung + mascot + emoji), `"simple"` (chữ tối giản) hoặc `"stick"` (người que đi vào & nhảy). Nếu dùng `"hook"`, có thể thêm `"emojis": ["😩", "⏳"]` và `"mascot_pose": "react_surprised"`.
 - `outro`:
   - Nếu có `"file": "cu_outro.mp4"` (và file tồn tại), pipeline sẽ ghép video outro này vào cuối.
   - Nếu đặt `"duration": 0` (và không chỉ định `file`), hệ thống tự bỏ qua đoạn kết.
@@ -101,6 +101,24 @@ Hỗ trợ 4 `layout`: `"figure"`, `"card"`, `"pills"`, `"icons"`. Nếu thiếu
   "hashtags": ["#shorts", "#cuthongminh"]
 }
 ```
+
+### Các `layout` thông tin mới cho chế độ `cream`
+Mọi layout dưới đây đều hỗ trợ thêm `"accent": "orange|green|gold|blue|purple"`:
+- `bignum`: `"big"`, `"unit"`, `"caption"` (một con số / thời gian nổi bật)
+- `bars`: `"bars": [["Nhãn", giá_trị], ...]`, `"unit"` (tùy chọn) (so sánh 2–4 cột số liệu)
+- `steps`: `"steps": ["Bước 1", "Bước 2", ...]` (quy trình 3–4 bước)
+- `compare`: `"left": {"title": "...", "items": [...]}`, `"right": {"title": "...", "items": [...]}` (so sánh 2 cột đối lập)
+- `checklist`: `"checks": ["Việc 1", "Việc 2", ...]` (danh sách 3–4 việc cần làm)
+- `quote`: `"quote": "..."`, `"who": "..."` (nhận định cần nhấn mạnh trong bong bóng lời nói)
+- `timeline`: `"items": [{"when": "...", "text": "..."}]` (tối đa 4 mốc thời gian)
+- `ranking`: `"items": [...]`, `"reveal": "top|bottom"` (xếp hạng tối đa 4 mục)
+- `progress`: `"value"` (`0..100`), `"label"`, `"variant": "bar|ring"` (tỉ lệ phần trăm)
+- `grid`: `"cells": [{"big": "...", "small": "..."}]` (2–4 ô ngắn)
+- `versus`: `"a"`, `"b"` (hai khái niệm đối đầu)
+- `myth`: `"rows": [{"myth": "...", "fact": "..."}]` (tối đa 3 cặp hiểu lầm – sự thật)
+- `question`: `"question"`, `"answer"` (đặt câu hỏi rồi trả lời)
+- `bubble`: `"text"` (Cú trò chuyện trực tiếp với người xem)
+- `highlight`: `"text"`, `"mark"` (câu lớn có cụm từ được tô sáng)
 
 ### Danh sách `mascot_pose` hợp lệ
 - Nhóm nói/dẫn: `talk_normal`, `talk_open`, `talk_laugh`

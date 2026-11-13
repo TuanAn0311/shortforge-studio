@@ -620,6 +620,7 @@ function bindSceneEvents() {
 function syncMetaToDraft() {
   if (!state.scriptDraft) return;
   state.scriptDraft.title = {
+    ...(state.scriptDraft.title || {}),
     text: $("scTitleText").value,
     duration: Number($("scTitleDur").value || 0),
     style: $("scTitleStyle").value,
@@ -668,7 +669,7 @@ $("btnToggleRawJson").addEventListener("click", () => {
 
 $("btnCreateStarterScript").addEventListener("click", () => {
   if (!state.activeJob) return;
-  const idea = (state.activeJob.idea || "Video mới").slice(0, 25);
+  const idea = (state.activeJob.idea || "Video mới").slice(0, 60);
   state.scriptDraft = {
     title: { text: idea, duration: 2.5, style: "stick" },
     outro: { text: "Theo dõi thêm nhé!", duration: 2.0 },

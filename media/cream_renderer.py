@@ -88,8 +88,27 @@ def wrap_px(text: str, font, max_w: int) -> list[str]:
     return lines
 
 
+ALL_LAYOUTS = (
+    "card", "pills", "icons", "figure",
+    "bignum", "bars", "steps", "compare", "checklist", "quote",
+    "timeline", "ranking", "progress", "grid", "versus",
+    "myth", "question", "bubble", "highlight",
+)
+
+_HANDLERS: dict | None = None
+
+
+def _get_handlers() -> dict:
+    global _HANDLERS
+    if _HANDLERS is None:
+        from media import cream_layouts as cl
+        from media import cream_layouts_ext as ext
+        _HANDLERS = {**cl.HANDLERS, **ext.NEW_HANDLERS}
+    return _HANDLERS
+
+
 def _layout(s: dict) -> str:
-    if s.get("layout") in ("card", "pills", "icons", "figure"):
+    if s.get("layout") in ALL_LAYOUTS:
         return s["layout"]
     if s.get("card"):
         return "card"
@@ -97,6 +116,9 @@ def _layout(s: dict) -> str:
         return "pills"
     if s.get("icons") or s.get("right_label"):
         return "icons"
+    for k in ("big", "bars", "steps", "checks", "quote"):
+        if s.get(k):
+            return {"big": "bignum", "checks": "checklist"}.get(k, k)
     return "figure"
 
 
@@ -436,7 +458,10 @@ def compose(plan, t: float) -> bytes:
         _draw_tag(img, sc["tag"])
 
     layout = sc["layout"]
-    if layout == "card":
+    handlers = _get_handlers()
+    if layout in handlers:
+        handlers[layout](img, sc["data"], t_in)
+    elif layout == "card":
         _draw_card_scene(img, sc, t_in)
     elif layout == "pills":
         _draw_pills_scene(img, sc, t_in)

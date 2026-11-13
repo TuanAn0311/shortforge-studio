@@ -14,7 +14,7 @@ from ai.brain import analyze_idea, default_manual_script, review_script, write_s
 from ai.client import FatalAIError
 from core.checks import estimate_seconds, script_warnings, validate_script
 from core.config import Settings, load_settings
-from media import audio, cream_renderer, intro, intro_stick, outro, scene_renderer, visual_renderer
+from media import audio, cream_renderer, hook_intro, intro, intro_stick, outro, scene_renderer, visual_renderer
 
 LogCallback = Callable[[str], None]
 ProgressCallback = Callable[[str, int], None]
@@ -260,18 +260,26 @@ def step_render_video(
 
     segments: list[str] = []
     intro_d = 0.0
+    intro_sfx: list[tuple[str, int]] = []
     title = cfg_copy.get("title") or {}
-    raw_intro_d = float(title.get("duration") if title.get("duration") is not None else 3.0)
+    raw_intro_d = float(title.get("duration") if title.get("duration") is not None else 2.5)
     if title.get("text") and raw_intro_d > 0:
         intro_d = raw_intro_d
+        style = title.get("style", "simple")
         p = work / "intro.mp4"
         if not p.exists():
             if on_progress:
                 on_progress("Tạo đoạn mở đầu (Intro)", 86)
-            if title.get("style") == "stick":
+            if style == "hook":
+                hook_intro.render(title["text"], str(p), intro_d,
+                                  emojis=title.get("emojis"),
+                                  pose=title.get("mascot_pose", "react_surprised"))
+            elif style == "stick":
                 intro_stick.make_intro_stick(title["text"], str(p), intro_d)
             else:
                 intro.make_intro(title["text"], str(p), intro_d)
+        if style == "hook":
+            intro_sfx = [(sp, int(st * 1000)) for sp, st in hook_intro.sfx_events(s)]
         segments.append(str(p))
     segments.append(str(body))
 
@@ -294,7 +302,7 @@ def step_render_video(
                 outro.make_outro(oc.get("text", ""), str(p), outro_d)
             segments.append(str(p))
 
-    sfx = [
+    sfx = intro_sfx + [
         (p, int(t * 1000))
         for p, t in renderer.sfx_events(plan, intro_d, settings=s)
         if os.path.exists(p)
