@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import math
 import os
-import subprocess
 
 from PIL import Image, ImageDraw
 
 from media import cream_renderer as cr
 from media import emoji_art
 from media.stickfigure import FPS, H, W
+from media.video_writer import write_silent_video
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SFX_DIR = os.path.join(ROOT, "sfx")
@@ -183,30 +183,11 @@ def render(text: str, path: str, duration: float = 2.5,
         "emojis": emojis or [], "mascot": None if mascot in ("none", "off") else cr.mascot_image(pose, mascot),
     }
 
-    frames = max(1, int(round(duration * FPS)))
-    raw = path + ".raw.mp4"
-    cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "18",
-           raw]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    try:
-        for f in range(frames):
-            proc.stdin.write(_frame(f / FPS, duration, ctx))
-        proc.stdin.close()
-        if proc.wait() != 0:
-            raise RuntimeError("ffmpeg dựng intro hook thất bại")
-
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", raw, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-             "-t", f"{duration:.3f}", "-shortest", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", path],
-            check=True, capture_output=True)
-    finally:
-        if os.path.exists(raw):
-            try:
-                os.remove(raw)
-            except OSError:
-                pass
+    total = max(1, int(round(duration * FPS)))
+    frames = (_frame(f / FPS, duration, ctx) for f in range(total))
+    write_silent_video(frames, path, duration, width=W, height=H, fps=FPS,
+                       crf=18, audio_bitrate="128k",
+                       error_message="ffmpeg dựng intro hook thất bại")
     return path
 
 

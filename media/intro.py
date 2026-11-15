@@ -1,8 +1,8 @@
-import os
-import subprocess
 import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
+
+from .video_writer import write_silent_video
 
 W, H, FPS = 1080, 1920, 30
 BG = (255, 255, 255)
@@ -74,29 +74,6 @@ def make_intro(title, path, duration=2.5, frame_fn=None):
     duration = max(float(duration or 0), 1.0 / FPS)
     lines = textwrap.wrap(title, WRAP) if title else []
     total = max(1, int(round(duration * FPS)))
-    raw = str(path) + ".raw.mp4"
     render_frame = frame_fn or draw_frame
-
-    cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium",
-           "-crf", "20", raw]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    try:
-        for f in range(total):
-            proc.stdin.write(render_frame(lines, f / FPS, duration).tobytes())
-        proc.stdin.close()
-        if proc.wait() != 0:
-            raise RuntimeError("ffmpeg tạo video thô thất bại")
-
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", raw, "-f", "lavfi",
-             "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{duration:.3f}", "-shortest",
-             "-c:v", "copy", "-c:a", "aac", str(path)],
-            check=True, capture_output=True)
-    finally:
-        if os.path.exists(raw):
-            try:
-                os.remove(raw)
-            except OSError:
-                pass
+    frames = (render_frame(lines, f / FPS, duration).tobytes() for f in range(total))
+    write_silent_video(frames, path, duration, width=W, height=H, fps=FPS)
