@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
+import struct
 import sys
+import wave
 from pathlib import Path
 
 from PIL import Image
@@ -14,17 +17,25 @@ if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
 from ai.brain import MASCOT_POSES, _write_system, default_manual_script
-from ai.client import parse_json
+from ai.client import FatalAIError, _check_api_key, parse_json
 from core.checks import estimate_seconds, validate_script
 from core.pipeline import RENDERERS, RENDER_MODES
 from core.config import Settings
-from media import audio, cream_renderer, make_sfx
+from media import audio, cream_renderer, lipsync, make_sfx
 from web.server import app
 
 
 def test_parse_json_handles_fences_and_trailing_text():
     raw = '```json\n{"ok": true, "score": 8}\n```\nGiải thích thêm {không liên quan}'
     assert parse_json(raw) == {"ok": True, "score": 8}
+
+
+def test_ai_key_rejects_non_ascii_without_leaking_value():
+    import pytest
+    with pytest.raises(FatalAIError, match="OPENAI_API_KEY") as error:
+        _check_api_key("xá-example", "OPENAI_API_KEY")
+    assert "xá-example" not in str(error.value)
+    _check_api_key("sk-example", "OPENAI_API_KEY")
 
 
 def test_validate_script_normalizes_and_checks():
@@ -87,9 +98,24 @@ def test_cream_renderer_draws_selected_pose_without_resizing(tmp_path: Path, mon
         cream_renderer._mascots.clear()
 
 
+def test_lipsync_follows_voice_and_returns_to_silence(tmp_path: Path):
+    path = tmp_path / "voice.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(2)
+        wav.setsampwidth(2)
+        wav.setframerate(3000)
+        samples = (int(16000 * math.sin(i * .5)) if 300 <= i < 1800 else 0 for i in range(3000))
+        wav.writeframes(b"".join(struct.pack("<hh", value, value) for value in samples))
+    states = lipsync.frame_states(path, 30)
+    assert all(state == lipsync.CLOSED for state, _ in states[:3])
+    assert any(state == lipsync.OPEN for state, _ in states[3:20])
+    assert states[-1][0] == lipsync.CLOSED
+
+
 def test_tts_with_words_collects_word_boundaries(tmp_path: Path, monkeypatch):
     class FakeCommunicate:
-        def __init__(self, text, voice, rate):
+        def __init__(self, text, voice, rate, boundary):
+            assert boundary == "WordBoundary"
             self.text = text
             self.voice = voice
             self.rate = rate
@@ -184,7 +210,7 @@ def test_web_api_health_and_manual_job(tmp_path: Path, monkeypatch):
     assert deleted.status_code == 200
 
 
-def test_audio_synthesize_recovers_zero_byte_cache_with_fallback(tmp_path: Path, monkeypatch):
+def test_audio_synthesize_retries_zero_byte_cache_preserving_selected_voice(tmp_path: Path, monkeypatch):
     import hashlib
     import wave
 
@@ -194,29 +220,54 @@ def test_audio_synthesize_recovers_zero_byte_cache_with_fallback(tmp_path: Path,
     broken_mp3 = tmp_path / f"voice_{key}.mp3"
     broken_mp3.write_bytes(b"")  # giả lập file 0 byte do edge-tts lỗi trước đó
 
-    async def fail_edge(*args):
-        assert len(args) == 4
-        raise RuntimeError("NoAudioReceived")
+    calls = []
+    async def fake_edge(text, voice, rate, path):
+        calls.append((voice, rate))
+        if len(calls) == 1:
+            Path(path).write_bytes(b"")
+            raise RuntimeError("NoAudioReceived")
+        with wave.open(str(path), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(b"\x00\x00" * 4000)
+        return [{"text": "Câu", "start": 0.0, "dur": 0.2}]
 
-    class FakeGTTS:
-        def __init__(self, text, lang):
-            self.text = text
-            self.lang = lang
-
-        def save(self, out_path):
-            with wave.open(str(out_path), "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(8000)
-                w.writeframes(b"\x00\x00" * 4000)
-
-    monkeypatch.setattr(audio, "_tts_with_words", fail_edge)
-    monkeypatch.setattr(audio, "gTTS", FakeGTTS)
+    monkeypatch.setattr(audio, "_tts_with_words", fake_edge)
     monkeypatch.setattr(audio.time, "sleep", lambda _: None)
 
     scenes = [{"voice_text": text}]
     audio.synthesize(scenes, str(tmp_path), settings=s)
     assert broken_mp3.exists() and broken_mp3.stat().st_size > 0
     assert scenes[0]["duration"] > 0.4
+    assert calls == [(s.default_voice, s.default_rate)] * 2
+    assert scenes[0]["_words"] == [{"text": "Câu", "start": 0.0, "dur": 0.2}]
+    assert json.loads((tmp_path / f"voice_{key}.words.json").read_text(encoding="utf-8")) == scenes[0]["_words"]
+
+
+def test_audio_falls_back_to_audio_only_and_reuses_cache(tmp_path: Path, monkeypatch):
+    calls = []
+
+    async def fail_words(text, voice, rate, path):
+        calls.append("words")
+        raise RuntimeError("No audio was received")
+
+    async def audio_only(text, voice, rate, path):
+        calls.append("audio")
+        with wave.open(str(path), "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(8000)
+            wav.writeframes(b"\x00\x00" * 4000)
+        return []
+
+    monkeypatch.setattr(audio, "_tts_with_words", fail_words)
+    monkeypatch.setattr(audio, "_tts_audio_only", audio_only)
+    monkeypatch.setattr(audio.time, "sleep", lambda _: None)
+    settings = Settings(default_voice="vi-VN-HoaiMyNeural")
+    scenes = [{"voice_text": "Thử giọng nói"}]
+    audio.synthesize(scenes, str(tmp_path), settings=settings)
+    assert calls == ["words"] * 4 + ["audio"]
     assert scenes[0]["_words"] == []
-    assert json.loads((tmp_path / f"voice_{key}.words.json").read_text(encoding="utf-8")) == []
+    audio.synthesize([{"voice_text": "Thử giọng nói"}], str(tmp_path), settings=settings)
+    assert calls == ["words"] * 4 + ["audio"]

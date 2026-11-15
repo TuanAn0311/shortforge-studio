@@ -15,6 +15,14 @@ class FatalAIError(RuntimeError):
     """Lỗi không thể tự khắc phục khi retry (hết credit, sai API key, sai model...)."""
 
 
+def _check_api_key(value: str, label: str) -> None:
+    if value and (not value.isascii() or any(ord(char) < 33 or ord(char) == 127 for char in value)):
+        raise FatalAIError(
+            f"{label} chứa ký tự không hợp lệ cho HTTP header. "
+            "Hãy xóa nội dung mẫu và nhập API key thật (chỉ ký tự ASCII) trong Cài đặt."
+        )
+
+
 def parse_json(text: str) -> dict[str, Any]:
     cleaned = text.strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
@@ -50,6 +58,7 @@ def _call_anthropic(
     if not api_key:
         raise FatalAIError("Thiếu ANTHROPIC_API_KEY. Hãy nhập API key trong Cài đặt hoặc file .env.")
 
+    _check_api_key(api_key, "ANTHROPIC_API_KEY")
     client = anthropic.Anthropic(api_key=api_key)
     kwargs: dict[str, Any] = {
         "model": model,
@@ -84,6 +93,7 @@ def _call_openai_compatible(
     if not api_key and not base_url:
         raise FatalAIError("Thiếu OPENAI_API_KEY (hoặc Base URL cho local LLM). Hãy cấu hình trong Cài đặt.")
 
+    _check_api_key(api_key, "OPENAI_API_KEY")
     client = openai.OpenAI(api_key=api_key or "local", base_url=base_url)
     try:
         resp = client.chat.completions.create(

@@ -152,6 +152,14 @@ ok chỉ là true khi score từ 7 trở lên và không có lỗi sự thật."
 def _write_system(s: Settings) -> str:
     mode = getattr(s, "render_mode", "visual")
     if mode == "cream":
+        if s.default_mascot != "cu-thong-minh":
+            from media.mascots import pose_paths
+            poses = [name for name in pose_paths(s.default_mascot) if name != "base" and
+                     (not name.endswith(("_open", "_blink")) or name == "talk_open")]
+            return (WRITE_SYS_CREAM.split("\nmascot_pose chỉ được là một trong:")[0]
+                    .replace("cu-thong-minh", s.default_mascot)
+                    .replace('"file": "cu_outro.mp4", ', '')
+                    + "\nmascot_pose chỉ được là một trong: " + ", ".join(poses))
         return WRITE_SYS_CREAM
     return WRITE_SYS_VISUAL if mode == "visual" else WRITE_SYS_STICK
 
@@ -175,7 +183,22 @@ def write_script(
     user = f"Brief:\n{json.dumps(brief, ensure_ascii=False, indent=2)}"
     if feedback:
         user += f"\n\nSửa lại kịch bản theo nhận xét sau: {feedback}"
-    return ask_json(_write_system(s), user, s.model_write, 3000, settings=s)
+    system = _write_system(s) + """\nNgoài các trường kịch bản trên, thêm trường publishing:
+{"titles": ["3 tiêu đề khác nhau để A/B test, tối đa 100 ký tự mỗi tiêu đề"],
+ "description": "mô tả dễ tìm kiếm cho TikTok/YouTube Shorts, dùng từ khóa ngành tự nhiên và lời mời tương tác",
+ "hashtags": ["5 đến 10 hashtag liên quan ngành và nội dung"]}.
+Không bịa số liệu, không tự nhận hashtag đang thịnh hành khi chưa có dữ liệu xác minh."""
+    return ask_json(system, user, s.model_write, 4000, settings=s)
+
+
+def generate_publishing(cfg: dict, settings: Settings | None = None) -> dict:
+    s = settings or load_settings()
+    return ask_json(
+        'Tạo metadata tiếng Việt cho video ngắn. Chỉ trả JSON: {"titles": ["3 tiêu đề A/B khác nhau"], '
+        '"description": "mô tả SEO tự nhiên", "hashtags": ["5–10 hashtag ngành"]}. '
+        'Bám sát lời thoại, không bịa dữ kiện hoặc tự nhận hashtag đang thịnh hành.',
+        json.dumps({"title": cfg.get("title"), "scenes": [sc.get("voice_text") for sc in cfg.get("scenes", [])]}, ensure_ascii=False),
+        s.model_write, 1200, settings=s)
 
 
 def review_script(

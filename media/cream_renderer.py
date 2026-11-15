@@ -158,13 +158,14 @@ def build_plan(scenes, pad: float = PAD):
             "index": i,
             "start": t,
             "end": t + d,
+            "speak_end": speak_end,
             "wt": wt,
             "sub_lines": _group_lines(wt),
             "layout": _layout(s),
             "data": s,
             "tag": s.get("tag"),
             "emoji": (s.get("visual") or {}).get("emoji"),
-            "mascot": s.get("mascot") or "cu-thong-minh",
+            "mascot": s.get("mascot", "cu-thong-minh"),
             "mascot_pose": s.get("mascot_pose") or "talk_normal",
             "emphasis": {_norm(x) for x in s.get("emphasis", [])},
             "brands": {_norm(x) for x in s.get("brands", [])},
@@ -196,14 +197,24 @@ def background() -> Image.Image:
     return _bg.copy()
 
 
-def mascot_image(name: str):
-    if name not in _mascots:
-        path = os.path.join(MASCOT_DIR, f"{name}.png")
-        if os.path.exists(path):
-            _mascots[name] = Image.open(path).convert("RGBA")
-        else:
-            _mascots[name] = None
-    return _mascots[name]
+def mascot_image(name: str, mascot: str = "cu-thong-minh"):
+    from media.mascots import resolve_pose, safe_name
+    safe_name(name)
+    key = name if mascot == "cu-thong-minh" else (mascot, name)
+    path = os.path.join(MASCOT_DIR, f"{name}.png") if mascot == "cu-thong-minh" else resolve_pose(mascot, name)
+    if mascot == "cu-thong-minh" and not os.path.isfile(path):
+        path = resolve_pose(mascot, name)
+    if path and os.path.isfile(path):
+        stamp = os.stat(path).st_mtime_ns
+        if _mascots.get(("stamp", key)) != stamp:
+            with Image.open(path) as source:
+                loaded = source.convert("RGBA")
+            if mascot != "cu-thong-minh":
+                loaded.thumbnail((600, 540), Image.Resampling.LANCZOS)
+            _mascots[key] = loaded
+            _mascots[("stamp", key)] = stamp
+        return _mascots[key]
+    return None
 
 
 def _pill(text: str, bg, fg, size: int = 48) -> Image.Image:
@@ -394,17 +405,38 @@ def _draw_figure_scene(img, sc, t_in: float):
         _paste_emoji(img, em, W / 2, 800 + bob, EMOJI_SIZE * k, angle)
 
 
-def _draw_mascot(img, sc, t: float, t_in: float):
-    mascot = sc.get("mascot") or "cu-thong-minh"
+def _draw_mascot(img, sc, t: float, t_in: float, mouth_states=None):
+    mascot = sc.get("mascot", "cu-thong-minh")
     if mascot in ("none", "off", False):
         return
     pose = sc.get("mascot_pose") or "talk_normal"
-    m = mascot_image(pose) or mascot_image("talk_normal")
+    from media.mascots import pose_paths
+    available = pose_paths(mascot)
+    has_open = pose + "_open" in available or (pose.startswith("talk_") and "talk_open" in available)
+    speaking = sc["start"] <= t < sc["speak_end"]
+    blink_age = (t + (sc["index"] * 0.37)) % 3.7
+    blink = next((p for p in (pose + "_blink", "blink") if p in available), None)
+    level = 0.0
+    if mouth_states and speaking:
+        from media.lipsync import OPEN
+        state, level = mouth_states[min(int(t * FPS), len(mouth_states) - 1)]
+        mouth_open = state == OPEN
+    else:
+        word = next(((t0, t1) for _, t0, t1 in sc["wt"] if t0 <= t < t1), None)
+        mouth_open = bool(word and t - sc["start"] >= 1 / FPS and ((t - word[0]) * 8) % 1 < 0.5)
+    if 3.55 <= blink_age < 3.67 and blink:
+        pose = blink
+    elif speaking and mouth_open:
+        if pose + "_open" in available:
+            pose = pose + "_open"
+        elif pose.startswith("talk_") and "talk_open" in available:
+            pose = "talk_open"
+    m = mascot_image(pose, mascot) or mascot_image("talk_normal", mascot)
     if m is None:
         return
     slide = (1 - ease(min(max(t_in / 0.4, 0.0), 1.0))) * 220
     bob = 8 * math.sin(2 * math.pi * 0.8 * t)
-    y = int(1410 - m.height + slide + bob)
+    y = int(1410 - m.height + slide + bob - (10 * level if speaking and not has_open else 0))
     img.paste(m, (30, y), m)
 
 
@@ -425,20 +457,24 @@ def draw_subtitle(img, sc, t: float):
     d = ImageDraw.Draw(img)
     font = ui_font(SUB_SIZE)
     space = font.getlength(" ")
-    widths = [font.getlength(wt[i][0]) for i in line]
+    active = cur if wt[cur][1] <= t < wt[cur][2] else None
+    age = t - wt[cur][1]
+    pop = 1 + 0.1 * math.sin(math.pi * min(1.0, max(0.0, age / 0.22)))
+    fonts = {i: ui_font(round(SUB_SIZE * pop)) if i == active else font for i in line}
+    widths = [fonts[i].getlength(wt[i][0]) for i in line]
     total = sum(widths) + space * (len(line) - 1)
     x = (W - total) / 2
     y = SUB_Y - SUB_SIZE * 0.6
     for i, wd in zip(line, widths):
         txt = wt[i][0]
         key = _norm(txt)
-        if i == cur:
+        if i == active:
             fill = GREEN if key in sc["brands"] else GOLD
         elif key in sc["emphasis"]:
             fill = GOLD
         else:
             fill = WHITE
-        d.text((x, y), txt, font=font, fill=fill, stroke_width=7, stroke_fill=INK)
+        d.text((x, y - (fonts[i].size - SUB_SIZE) / 2), txt, font=fonts[i], fill=fill, stroke_width=7, stroke_fill=INK)
         x += wd + space
 
 
@@ -448,7 +484,7 @@ def _draw_progress(img, frac: float):
     d.rectangle([0, 0, int(W * min(max(frac, 0.0), 1.0)), PROGRESS_H], fill=INK)
 
 
-def compose(plan, t: float) -> bytes:
+def compose(plan, t: float, mouth_states=None) -> bytes:
     sc = scene_at(plan, t)
     t_in = t - sc["start"]
     img = background()
@@ -470,10 +506,10 @@ def compose(plan, t: float) -> bytes:
     else:
         _draw_figure_scene(img, sc, t_in)
 
-    _draw_mascot(img, sc, t, t_in)
+    _draw_mascot(img, sc, t, t_in, mouth_states)
     draw_subtitle(img, sc, t)
 
-    if sc["index"] > 0 and t_in < 0.15:
+    if not sc.get("_shared_transitions") and sc["index"] > 0 and t_in < 0.15:
         a = 0.6 * (1 - t_in / 0.15)
         img = Image.blend(img, Image.new("RGB", (W, H), CREAM), a)
     return img.tobytes()

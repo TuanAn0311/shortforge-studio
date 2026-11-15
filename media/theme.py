@@ -1,5 +1,6 @@
 import os
 import random
+import uuid
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -50,5 +51,7 @@ def background(work):
         k = s * 0.3
         d.polygon([(x, y - s), (x + k, y - k), (x + s, y), (x + k, y + k),
                    (x, y + s), (x - k, y + k), (x - s, y), (x - k, y - k)], fill=LINE)
-    img.save(path)
+    temporary = path + "." + uuid.uuid4().hex + ".tmp.png"
+    img.save(temporary)
+    os.replace(temporary, path)
     return img

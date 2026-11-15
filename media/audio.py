@@ -46,6 +46,16 @@ async def _tts_with_words(text, voice, rate, mp3_path):
     return words
 
 
+async def _tts_audio_only(text, voice, rate, mp3_path):
+    """Fallback when Edge rejects word metadata but can still return audio."""
+    comm = edge_tts.Communicate(text, voice, rate=rate, boundary="SentenceBoundary")
+    with open(mp3_path, "wb") as f:
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+    return []
+
+
 def _run_async(coro):
     try:
         asyncio.get_running_loop()
@@ -64,7 +74,8 @@ def _generate_tts_with_words_file(text: str, voice: str, rate: str, path: str) -
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
-            words = _run_async(_tts_with_words(text, voice, rate, tmp))
+            generator = _tts_with_words if attempt < 4 else _tts_audio_only
+            words = _run_async(generator(text, voice, rate, tmp))
             if os.path.exists(tmp) and os.path.getsize(tmp) > 0:
                 os.replace(tmp, path)
                 return words
@@ -78,7 +89,7 @@ def _generate_tts_with_words_file(text: str, voice: str, rate: str, path: str) -
                 except OSError:
                     pass
         if attempt < max_attempts - 1:
-            time.sleep(1.2 * (attempt + 1))
+            time.sleep(min(2 ** attempt, 8))
 
     raise RuntimeError(
         f"Tạo giọng nói '{voice}' bằng Edge-TTS thất bại sau {max_attempts} lần thử: "
@@ -111,7 +122,7 @@ def synthesize(scenes, work, settings: Settings | None = None):
             try:
                 with open(words_path, encoding="utf-8") as f:
                     cached = json.load(f)
-                if isinstance(cached, list) and len(cached) > 0:
+                if isinstance(cached, list):
                     words = cached
             except (OSError, json.JSONDecodeError):
                 words = None
@@ -167,6 +178,7 @@ def final_mix(
     total,
     out_path,
     sfx_vol: float | None = None,
+    encoder: str = "libx264",
 ):
     """
     Ghép hình (intro, thân, outro) trong một lần encode.
@@ -214,9 +226,10 @@ def final_mix(
     else:
         fc.append("[speech]alimiter=limit=0.95[aout]")
 
+    from media.encoding import encoder_args
     run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fc),
          "-map", "[vout]", "-map", "[aout]", "-t", f"{total:.3f}",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+         *encoder_args(encoder), "-movflags", "+faststart",
          "-c:a", "aac", "-b:a", "192k", out_path])
 
 

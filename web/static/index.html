@@ -148,6 +148,11 @@
 
                 <!-- VISUAL EDITOR -->
                 <div id="visualScriptEditor">
+                  <div class="meta-grid studio-options">
+                    <div class="field"><label for="scRenderMode">Kiểu đồ họa</label><select id="scRenderMode"><option value="visual">Thẻ hình &amp; từ khóa</option><option value="cream">Nền kem &amp; mascot</option><option value="stick">Người que</option></select></div>
+                    <div class="field"><label for="scDefaultMascot">Mascot cho video</label><select id="scDefaultMascot"></select></div>
+                    <div class="field"><label for="scTransition">Chuyển cảnh mặc định</label><select id="scTransition"></select></div>
+                  </div>
                   <div class="meta-grid">
                     <div class="field">
                       <label>Tiêu đề Intro (tối đa 60 ký tự)</label>
@@ -185,7 +190,27 @@
                     <h3>Danh sách cảnh (Scenes)</h3>
                     <button class="btn secondary small" id="btnAddScene">+ Thêm cảnh</button>
                   </div>
+                  <p class="small muted">Timeline phần thân video · kéo thả để đổi thứ tự, bấm để chọn cảnh. Thời lượng ước tính trước TTS.</p>
+                  <div id="sceneTimeline" class="scene-timeline" aria-label="Timeline cảnh"></div>
+                  <div class="scene-preview-panel">
+                    <div class="preview-image-wrap"><img id="scenePreviewImage" class="hidden" alt="Khung hình xem trước của cảnh đang chọn" /><span id="scenePreviewEmpty" class="muted">Chọn cảnh rồi bấm Xem trước cảnh</span></div>
+                    <div class="preview-controls">
+                      <h3 id="scenePreviewTitle">Xem trước cảnh</h3>
+                      <button type="button" id="btnScenePreview" class="btn primary">Xem trước cảnh</button>
+                      <label><input id="scenePreviewAuto" type="checkbox" checked /> Tự cập nhật khi chỉnh sửa</label>
+                      <div class="field"><label for="scenePreviewTime">Thời điểm trong cảnh: <span id="scenePreviewTimeLabel">0.80s</span></label><input id="scenePreviewTime" type="range" min="0" max="5" step="0.033" value="0.8" /></div>
+                      <p id="scenePreviewStatus" class="small muted" aria-live="polite">Ảnh dùng cùng engine với video.</p>
+                    </div>
+                  </div>
                   <div id="scenesContainer" class="scenes-list"></div>
+                  <div class="card publishing-editor">
+                    <div class="card-header"><h3>Metadata đăng bài</h3><button type="button" class="btn secondary small" id="btnGenerateMetadata">AI tạo 3 tiêu đề &amp; mô tả</button></div>
+                    <div class="field"><label for="scPublishTitles">3 tiêu đề A/B test (mỗi dòng một tiêu đề)</label><textarea id="scPublishTitles" rows="3"></textarea></div>
+                    <div class="field"><label for="scPublishDescription">Mô tả TikTok / YouTube Shorts</label><textarea id="scPublishDescription" rows="3"></textarea></div>
+                    <div class="field"><label for="scPublishTags">Hashtag theo ngành</label><input id="scPublishTags" type="text" /></div>
+                    <div class="btn-row"><a id="btnDownloadMetadata" class="btn secondary small" href="#">Tải metadata đã lưu</a><span class="small muted">Lưu kịch bản để lưu metadata. Hashtag là gợi ý, chưa xác minh xu hướng.</span></div>
+                    <p id="exportStatus" class="small muted"></p>
+                  </div>
                 </div>
 
                 <!-- RAW JSON EDITOR -->
@@ -297,6 +322,31 @@
     <!-- TAB 4: SETTINGS -->
     <section class="tab-panel" id="tab-settings">
       <form id="settingsForm" class="settings-grid">
+        <div class="card">
+          <h2>Đồ họa &amp; Hiệu năng</h2>
+          <div class="field"><label for="setRenderMode">Kiểu đồ họa AI mặc định</label><select id="setRenderMode"><option value="visual">Thẻ hình &amp; từ khóa</option><option value="cream">Nền kem &amp; mascot</option><option value="stick">Người que</option></select></div>
+          <div class="field"><label for="setDefaultMascot">Mascot mặc định</label><select id="setDefaultMascot"></select></div>
+          <p class="small muted">Thêm ảnh PNG/WebP vào assets/mascots/&lt;tên&gt;/poses_norm/ hoặc poses/ hoặc trực tiếp trong folder mascot. Dùng talk_normal, talk_open, blink để hoạt ảnh nói/chớp mắt.</p>
+          <button type="button" id="btnRefreshMascots" class="btn secondary small">Quét lại mascot</button>
+          <div class="field"><label for="setTransition">Chuyển cảnh</label><select id="setTransition"></select></div>
+          <div class="field"><label for="setTransitionDuration">Thời gian chuyển cảnh (giây)</label><input id="setTransitionDuration" type="number" min="0.05" max="1" step="0.01" value="0.24" /></div>
+          <div class="field"><label for="setVideoEncoder">Mã hóa video</label><select id="setVideoEncoder"><option value="libx264">CPU · libx264</option><option value="auto">Tự động chọn GPU khả dụng</option><option value="h264_nvenc">NVIDIA · NVENC</option><option value="h264_qsv">Intel · Quick Sync</option><option value="h264_amf">AMD · AMF</option></select></div>
+          <button type="button" id="btnCheckEncoders" class="btn secondary small">Kiểm tra GPU</button><p id="encoderStatus" class="small muted" aria-live="polite"></p>
+          <div class="field"><label for="setRenderWorkers">Số tiến trình vẽ song song (1–4)</label><input id="setRenderWorkers" type="number" min="1" max="4" value="1" /></div>
+          <p class="small muted">Tăng số tiến trình sẽ dùng thêm RAM. Chọn 1 nếu máy ít bộ nhớ.</p>
+        </div>
+        <div class="card">
+          <h2>Xuất bản &amp; Đồng bộ</h2>
+          <div class="field"><label for="setExportSyncDir">Thư mục đồng bộ (tùy chọn)</label><input id="setExportSyncDir" type="text" placeholder="G:\My Drive\ShortForge" /></div>
+          <p class="small muted">Sau render, chép MP4, caption và metadata vào thư mục này. Có thể dùng thư mục Google Drive for desktop.</p>
+          <div class="field"><label><input id="setWebhookEnabled" type="checkbox" /> Gửi webhook tự động sau mỗi video hoàn tất</label></div>
+          <div class="field"><label for="setWebhookKind">Loại webhook</label><select id="setWebhookKind"><option value="generic">JSON webhook</option><option value="discord">Discord</option></select></div>
+          <div class="field"><label for="setWebhookUrl">Webhook URL (HTTPS)</label><input id="setWebhookUrl" type="password" autocomplete="off" placeholder="Để trống để giữ URL đã lưu" /></div>
+          <label><input id="setClearWebhook" type="checkbox" /> Xóa webhook đã lưu</label>
+          <div class="field"><label for="setPublicBaseUrl">Địa chỉ Studio truy cập được từ nơi nhận link</label><input id="setPublicBaseUrl" type="url" placeholder="https://studio.example.com" /></div>
+          <p class="small muted">Webhook gửi metadata và link tải; cần địa chỉ truy cập được để mở link từ thiết bị khác.</p>
+          <button type="submit" class="btn primary">Lưu cấu hình</button>
+        </div>
         <div class="card">
           <h2>Cấu hình AI</h2>
           <div class="field">
@@ -456,6 +506,7 @@
   </div>
 
   <div id="toastContainer" class="toast-container"></div>
+  <script src="/static/studio.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

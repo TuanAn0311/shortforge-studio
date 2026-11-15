@@ -58,6 +58,16 @@ class Settings:
     jobs_dir: str = "jobs"
     output_dir: str = "output"
     render_mode: str = "visual"   # "visual", "stick" (người que), hoặc "cream" (nền kem)
+    default_mascot: str = "cu-thong-minh"
+    scene_transition: str = "none"
+    transition_duration: float = 0.24
+    video_encoder: str = "libx264"
+    render_workers: int = 1
+    export_sync_dir: str = ""
+    webhook_enabled: bool = False
+    webhook_url: str = ""
+    webhook_kind: str = "generic"
+    public_base_url: str = ""
 
     def resolve(self, rel_or_abs: str) -> Path:
         p = Path(rel_or_abs)
@@ -95,6 +105,8 @@ class Settings:
         ok = self.effective_openai_key()
         data["anthropic_api_key"] = ""
         data["openai_api_key"] = ""
+        data["has_webhook_url"] = bool(self.webhook_url)
+        data["webhook_url"] = ""
         data["has_anthropic_key"] = bool(ak)
         data["has_openai_key"] = bool(ok)
         data["anthropic_key_hint"] = _mask_key(ak)
@@ -125,23 +137,33 @@ def load_settings() -> Settings:
 
 
 def save_settings(updates: dict[str, Any]) -> Settings:
+    if not isinstance(updates, dict):
+        raise ValueError("Cài đặt phải là JSON object")
     current = load_settings()
     if updates.get("clear_anthropic_key"):
         current.anthropic_api_key = ""
     if updates.get("clear_openai_key"):
         current.openai_api_key = ""
+    if updates.get("clear_webhook_url"):
+        current.webhook_url = ""
 
     valid_fields = {f.name: f for f in fields(Settings)}
     for k, v in updates.items():
         if k not in valid_fields:
             continue
-        if k in ("anthropic_api_key", "openai_api_key"):
+        if k in ("anthropic_api_key", "openai_api_key", "webhook_url"):
             if isinstance(v, str) and v.strip():
+                if k in ("anthropic_api_key", "openai_api_key") and (
+                    not v.strip().isascii() or any(ord(char) < 33 or ord(char) == 127 for char in v.strip())
+                ):
+                    raise ValueError(f"{k} phải là API key thật, chỉ gồm ký tự ASCII; không nhập văn bản hướng dẫn")
                 setattr(current, k, v.strip())
             continue
         cur_val = getattr(current, k)
         if isinstance(cur_val, bool):
-            setattr(current, k, bool(v))
+            if not isinstance(v, bool):
+                raise ValueError(f"{k} phải là true/false")
+            setattr(current, k, v)
         elif isinstance(cur_val, int):
             setattr(current, k, int(v))
         elif isinstance(cur_val, float):
@@ -151,6 +173,28 @@ def save_settings(updates: dict[str, Any]) -> Settings:
 
     if current.ai_provider not in AI_PROVIDERS:
         current.ai_provider = "anthropic"
+
+    from media.encoding import ENCODERS
+    from media.render_engine import TRANSITIONS
+    from media.mascots import safe_name
+    from urllib.parse import urlsplit
+    safe_name(current.default_mascot)
+    if current.render_mode not in ("visual", "stick", "cream"):
+        raise ValueError("Kiểu render không hợp lệ")
+    if current.video_encoder not in (*ENCODERS, "auto"):
+        raise ValueError("Encoder không hợp lệ")
+    if current.scene_transition not in TRANSITIONS:
+        raise ValueError("Chuyển cảnh không hợp lệ")
+    if not 1 <= current.render_workers <= 4 or not 0.05 <= current.transition_duration <= 1:
+        raise ValueError("Số tiến trình cần từ 1–4, chuyển cảnh từ 0.05–1 giây")
+    if current.webhook_kind not in ("generic", "discord"):
+        raise ValueError("Loại webhook không hợp lệ")
+    if current.webhook_url and (urlsplit(current.webhook_url).scheme != "https" or not urlsplit(current.webhook_url).netloc):
+        raise ValueError("Webhook phải dùng HTTPS")
+    if current.public_base_url and urlsplit(current.public_base_url).scheme not in ("http", "https"):
+        raise ValueError("URL tải video phải dùng HTTP/HTTPS")
+    if current.words_per_sec <= 0 or current.pad < 0:
+        raise ValueError("Tốc độ đọc phải dương, khoảng nghỉ không âm")
 
     SETTINGS_FILE.write_text(
         json.dumps(asdict(current), ensure_ascii=False, indent=2),

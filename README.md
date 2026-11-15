@@ -1,6 +1,8 @@
 # ShortForge Studio (Automation Video AI Draw)
 
-Hệ thống tự động tạo video ngắn dọc **9:16 (`1080x1920`, `30 fps`)** với nhân vật người que vẽ bằng Pillow, ghép âm thanh/hiệu ứng bằng FFmpeg, tạo giọng đọc tiếng Việt bằng Edge-TTS (tự động fallback sang gTTS), hỗ trợ biên kịch bằng AI (**Anthropic** hoặc **OpenAI-compatible**) hoặc soạn kịch bản thủ công trực tiếp trên Web Studio.
+Studio hỗ trợ **preview cảnh, timeline kéo thả, nhiều mascot, chuyển cảnh, phụ đề nảy theo từ, metadata A/B, đồng bộ thư mục/webhook, GPU encoding và vẽ frame nhiều tiến trình**. Xem [hướng dẫn các tính năng Studio](docs/04-nang-cap-studio.md) để sử dụng và cấu hình.
+
+Hệ thống tự động tạo video ngắn dọc **9:16 (`1080x1920`, `30 fps`)** với đồ họa Pillow, ghép âm thanh/hiệu ứng bằng FFmpeg, tạo giọng đọc tiếng Việt bằng Edge-TTS, hỗ trợ biên kịch bằng AI (**Anthropic** hoặc **OpenAI-compatible**) hoặc soạn kịch bản thủ công trực tiếp trên Web Studio.
 
 ---
 

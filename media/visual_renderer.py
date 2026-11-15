@@ -176,7 +176,7 @@ def compose(plan, base, t: float) -> bytes:
     img = base.crop(box).resize((W, H), Image.BILINEAR)
 
     # 2. Dải màu quét khi bắt đầu cảnh
-    if t_in < WIPE_T:
+    if not sc.get("_shared_transitions") and t_in < WIPE_T:
         p = t_in / WIPE_T
         x0 = -W * 0.6 + p * (W * 1.6)
         ImageDraw.Draw(img).rectangle([x0, 0, x0 + W * 0.6, H], fill=accent + (255,))

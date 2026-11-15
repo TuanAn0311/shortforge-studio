@@ -137,6 +137,7 @@ async function loadSettings() {
   $("setPad").value = s.pad;
   $("setBgmVol").value = s.bgm_vol;
   $("setSfxVol").value = s.sfx_vol;
+  loadStudioSettings(s, data.mascots || []);
 
   toggleProviderFields();
 }
@@ -185,6 +186,7 @@ $("settingsForm").addEventListener("submit", async (e) => {
       pad: Number($("setPad").value),
       bgm_vol: Number($("setBgmVol").value),
       sfx_vol: Number($("setSfxVol").value),
+      ...studioSettingsPayload(),
     };
     await api("/api/settings", {
       method: "PUT",
@@ -449,6 +451,7 @@ function updateDurationMetrics() {
   const count = (cfg.scenes || []).length;
   $("estDurationPill").textContent = `Ước tính: ${sec.toFixed(1)}s`;
   $("sceneCountPill").textContent = `${count} cảnh`;
+  renderTimeline();
 }
 
 function renderScriptEditor() {
@@ -462,6 +465,7 @@ function renderScriptEditor() {
   }
 
   if (!cfg) {
+    clearScenePreview();
     $("visualScriptEditor").classList.add("hidden");
     $("rawJsonEditor").classList.add("hidden");
     updateDurationMetrics();
@@ -479,11 +483,12 @@ function renderScriptEditor() {
     state.music.map((m) => `<option value="music/${escapeHtml(m.filename)}">${escapeHtml(m.filename)}</option>`).join("");
   musicSel.value = curMusic;
 
-  const title = cfg.title || { text: "", duration: 3.0, style: "stick" };
-  const outro = cfg.outro || { text: "", duration: 2.5 };
+  const defaultStyle = cfg.render_mode === "cream" ? "hook" : cfg.render_mode === "stick" ? "stick" : "simple";
+  const title = cfg.title || { text: "", duration: 0, style: defaultStyle };
+  const outro = cfg.outro || { text: "", duration: 0 };
   $("scTitleText").value = title.text || "";
   $("scTitleDur").value = title.duration ?? 3.0;
-  $("scTitleStyle").value = title.style || "stick";
+  $("scTitleStyle").value = title.style || defaultStyle;
   $("scOutroText").value = outro.text || "";
   $("scOutroDur").value = outro.duration ?? 2.5;
 
@@ -504,6 +509,8 @@ function renderScriptEditor() {
           </div>
         </div>
         <textarea data-field="voice_text" rows="2" placeholder="Lời thoại tiếng Việt...">${escapeHtml(sc.voice_text || "")}</textarea>
+        ${studioSceneControls(sc, idx)}
+        <div class="${(cfg.render_mode || state.settings?.render_mode || 'visual') === 'stick' ? '' : 'hidden'}">
         <div class="scene-controls">
           <div class="field">
             <label>Tư thế (Pose)</label>
@@ -550,12 +557,14 @@ function renderScriptEditor() {
           <label><input type="checkbox" data-field="shake" ${sc.shake ? "checked" : ""} /> Rung (shake)</label>
           <label><input type="checkbox" data-field="sfx" ${sc.sfx !== false ? "checked" : ""} /> Âm thanh SFX</label>
         </div>
+        </div>
       </div>
     `;
   }).join("");
 
   bindSceneEvents();
   updateDurationMetrics();
+  renderStudioEditor();
 }
 
 function bindSceneEvents() {
@@ -568,6 +577,8 @@ function bindSceneEvents() {
       inp.addEventListener(evName, () => {
         const f = inp.dataset.field;
         if (f === "voice_text") {
+          delete sc.duration;
+          delete sc._words;
           sc.voice_text = inp.value;
           updateDurationMetrics();
         } else if (f === "pose") {
@@ -589,6 +600,7 @@ function bindSceneEvents() {
         } else if (f === "prop_text") {
           sc.prop = { kind: "number", text: inp.value.slice(0, 4) };
         }
+        selectStudioScene(idx);
       });
     });
 
@@ -639,6 +651,7 @@ function syncMetaToDraft() {
 $("btnAddScene").addEventListener("click", () => {
   if (!state.scriptDraft) return;
   state.scriptDraft.scenes.push({
+    ...newStudioScene(),
     pose: "stand",
     face: "happy",
     zoom: state.scriptDraft.scenes.length % 2 === 0 ? "in" : "out",
@@ -1263,6 +1276,7 @@ $("btnSubmitBatchScripts").addEventListener("click", async () => {
 
 // ---------- INIT ----------
 (async function init() {
+  initStudio();
   await Promise.all([loadHealth(), loadSettings(), loadMusic(), loadJobs()]);
   if (state.jobs.length > 0) {
     await selectJob(state.jobs[0].slug);

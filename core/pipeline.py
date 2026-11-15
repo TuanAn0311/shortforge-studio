@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import random
@@ -197,7 +198,7 @@ def _clear_render_artifacts(work: Path, final_path: Path) -> None:
         p = work / name
         if p.exists():
             p.unlink()
-    for pattern in ("body_*.mp4", "seg_*.wav", "voice_*.mp3", "voice_*.words.json", "final_speed_*.mp4"):
+    for pattern in ("body_*.mp4", "seg_*.wav", "final_speed_*.mp4"):
         for p in work.glob(pattern):
             p.unlink()
     if final_path.exists():
@@ -227,6 +228,19 @@ def step_render_video(
     if errs:
         raise ValueError("Kịch bản không hợp lệ: " + "; ".join(errs))
 
+    from media.mascots import ROOT as mascots_root
+    asset_version = max((p.stat().st_mtime_ns for p in mascots_root.rglob("*") if p.is_file()), default=0)
+    signature = hashlib.sha256(json.dumps(["cream-lipsync-v1", cfg_copy, s.default_voice, s.default_rate, s.pad,
+        s.video_encoder, s.scene_transition, s.transition_duration, asset_version], sort_keys=True,
+        ensure_ascii=False).encode()).hexdigest()
+    signature_file = work / "render_signature.json"
+    try:
+        previous_signature = load_json(signature_file)
+    except (OSError, ValueError):
+        previous_signature = None
+    if previous_signature != signature:
+        _clear_render_artifacts(work, final)
+
     mode = cfg_copy["render_mode"]
     renderer = _renderer(mode)
     scenes = cfg_copy["scenes"]
@@ -236,6 +250,17 @@ def step_render_video(
         on_progress("Tạo giọng nói (TTS)", 55)
     log(job_path, "tạo giọng nói", on_log)
     audio.synthesize(scenes, str(work), settings=s)
+    from media.preview import timing_key
+    save_json(work / "timings.json", {"key": timing_key(scenes, s), "scenes": [
+        {"duration": sc["duration"], "_words": sc.get("_words", [])} for sc in scenes]})
+
+    from media.encoding import select_encoder
+    encoder = select_encoder(s.video_encoder)
+    log(job_path, f"encoder: {encoder}; tiến trình vẽ: {s.render_workers}", on_log)
+
+    voice = work / "voice.wav"
+    if not voice.exists():
+        audio.make_voice_track(scenes, str(voice), str(work))
 
     body = work / f"body_{mode}.mp4"
     if not body.exists():
@@ -246,17 +271,14 @@ def step_render_video(
                 pct = 60 + int(25 * cur / total_frames)
                 on_progress(f"Dựng hình ({cur}/{total_frames} khung)", pct)
 
-        kwargs: dict[str, Any] = {"pad": s.pad, "on_progress": _frame_cb}
-        if mode != "stick":
-            kwargs["work"] = str(work)
-        renderer.render(scenes, str(body), **kwargs)
+        from media.render_engine import render_video
+        render_video(mode, scenes, str(body), pad=s.pad, on_progress=_frame_cb, work=str(work),
+                     encoder=encoder, workers=s.render_workers,
+                     transition=cfg_copy.get("transition", s.scene_transition),
+                     transition_duration=s.transition_duration)
 
     plan = renderer.build_plan(scenes, s.pad)
     body_d = plan[-1]["end"]
-
-    voice = work / "voice.wav"
-    if not voice.exists():
-        audio.make_voice_track(scenes, str(voice), str(work))
 
     segments: list[str] = []
     intro_d = 0.0
@@ -273,7 +295,8 @@ def step_render_video(
             if style == "hook":
                 hook_intro.render(title["text"], str(p), intro_d,
                                   emojis=title.get("emojis"),
-                                  pose=title.get("mascot_pose", "react_surprised"))
+                                  pose=title.get("mascot_pose", "react_surprised"),
+                                  mascot=title.get("mascot") or cfg_copy.get("mascot") or s.default_mascot)
             elif style == "stick":
                 intro_stick.make_intro_stick(title["text"], str(p), intro_d)
             else:
@@ -286,7 +309,8 @@ def step_render_video(
     outro_d = 0.0
     oc = cfg_copy.get("outro")
     if oc:
-        outro_file = oc.get("file") or ("cu_outro.mp4" if mode == "cream" else None)
+        mascot = cfg_copy.get("mascot") or s.default_mascot
+        outro_file = oc.get("file") or ("cu_outro.mp4" if mode == "cream" and mascot == "cu-thong-minh" else None)
         resolved_outro = s.resolve(outro_file) if outro_file else None
         raw_outro_d = float(oc.get("duration") if oc.get("duration") is not None else 2.5)
         if resolved_outro and resolved_outro.exists() and (oc.get("file") or raw_outro_d > 0):
@@ -322,6 +346,7 @@ def step_render_video(
         total,
         str(final),
         sfx_vol=s.sfx_vol,
+        encoder=encoder,
     )
 
     s.output_path.mkdir(parents=True, exist_ok=True)
@@ -330,6 +355,13 @@ def step_render_video(
     caption_file = job_path / "caption.txt"
     if caption_file.exists():
         shutil.copy(caption_file, s.output_path / f"{slug}.txt")
+    from core.publishing import write_metadata, deliver_export
+    metadata = write_metadata(job_path, cfg_copy)
+    shutil.copy(job_path / "metadata.json", s.output_path / f"{slug}.metadata.json")
+    report = deliver_export(job_path, s, metadata)
+    for warning in report["errors"]:
+        log(job_path, f"cảnh báo xuất bản: {warning}", on_log)
+    save_json(signature_file, signature)
 
     if on_progress:
         on_progress("Hoàn tất", 100)
@@ -338,6 +370,8 @@ def step_render_video(
 
 
 def write_caption(job: str | Path, cfg: dict[str, Any], brief: dict[str, Any]) -> None:
+    from core.publishing import write_metadata
+    write_metadata(Path(job), cfg, brief)
     caption = cfg.get("caption") or brief.get("caption", "")
     tags = " ".join(cfg.get("hashtags") or brief.get("hashtags", []))
     (Path(job) / "caption.txt").write_text(f"{caption}\n\n{tags}\n", encoding="utf-8")
@@ -470,6 +504,8 @@ def get_job_detail(slug: str, settings: Settings | None = None) -> dict[str, Any
         "brief": brief,
         "script": script,
         "caption": caption,
+        "metadata": load_json(d / "metadata.json") if (d / "metadata.json").exists() else None,
+        "export_status": load_json(d / "export_status.json") if (d / "export_status.json").exists() else None,
         "log": log_text,
         "render_mode": render_mode,
         "has_video": final_file.exists(),

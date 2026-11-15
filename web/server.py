@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import copy
 from dataclasses import dataclass, field
 import json
+import time
 from pathlib import Path
 import shutil
 import threading
@@ -12,7 +13,7 @@ import traceback
 from typing import Any
 
 from starlette.applications import Starlette
-from starlette.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -40,6 +41,7 @@ from core.pipeline import (
     write_caption,
 )
 from media import audio
+from media.mascots import list_mascots
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -191,6 +193,7 @@ async def api_get_settings(request):
     return JSONResponse({
         "settings": s.to_public_dict(),
         "voices": VOICE_OPTIONS,
+        "mascots": list_mascots(),
     })
 
 
@@ -201,6 +204,73 @@ async def api_update_settings(request):
         return JSONResponse({"settings": s.to_public_dict(), "voices": VOICE_OPTIONS})
     except (ValueError, TypeError) as e:
         return _err(f"Dữ liệu cài đặt không hợp lệ: {e}")
+
+
+async def api_mascots(request):
+    from media.mascots import list_mascots
+    from media.cream_renderer import ALL_LAYOUTS
+    return JSONResponse({"mascots": list_mascots(), "layouts": list(ALL_LAYOUTS)})
+
+
+async def api_encoders(request):
+    from media.encoding import ENCODERS, encoder_available
+    available = await asyncio.to_thread(lambda: {enc: encoder_available(enc) for enc in ENCODERS})
+    return JSONResponse({"encoders": available})
+
+
+async def api_scene_preview(request):
+    from media.preview import preview_frame
+    started = time.perf_counter()
+    try:
+        settings = load_settings()
+        job = safe_child(settings.jobs_path, request.path_params["slug"])
+        if not job.is_dir():
+            return _err("Không tìm thấy job.", 404)
+        body = await request.json()
+        cfg = body.get("script")
+        if cfg is None:
+            cfg = load_json(job / "script.json")
+        data, source, duration = await asyncio.to_thread(
+            preview_frame, cfg, settings, job, int(body.get("scene", 0)), float(body.get("time", 0.8)))
+        return Response(data, media_type="image/png", headers={"Cache-Control": "no-store",
+                        "X-Preview-Timing": source, "X-Scene-Duration": str(duration),
+                        "Server-Timing": f"compose;dur={(time.perf_counter() - started) * 1000:.1f}"})
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        return _err(f"Không thể xem trước: {exc}")
+    except FileNotFoundError:
+        return _err("Chưa có kịch bản.", 404)
+
+
+async def api_generate_metadata(request):
+    from ai.brain import generate_publishing
+    from core.publishing import publishing_metadata
+    try:
+        settings = load_settings()
+        job = safe_child(settings.jobs_path, request.path_params["slug"])
+        if not job.is_dir():
+            return _err("Không tìm thấy job.", 404)
+        body = await request.json()
+        cfg = body.get("script") or load_json(job / "script.json")
+        errors = validate_script(cfg, settings, strict_scene_count=False, strict_duration=False)
+        if errors:
+            return _err("; ".join(errors))
+        cfg["publishing"] = await asyncio.to_thread(generate_publishing, cfg, settings)
+        return JSONResponse({"metadata": publishing_metadata(cfg)})
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        return _err(str(exc))
+    except Exception:
+        return _err("Không tạo được metadata. Kiểm tra cấu hình AI và kết nối.", 502)
+
+
+async def api_download_metadata(request):
+    try:
+        job = safe_child(load_settings().jobs_path, request.path_params["slug"])
+        path = job / "metadata.json"
+        if not path.is_file():
+            return _err("Chưa có metadata.", 404)
+        return FileResponse(path, media_type="application/json", filename=f"{job.name}.metadata.json")
+    except ValueError as exc:
+        return _err(str(exc))
 
 
 async def api_topics(request):
@@ -353,6 +423,10 @@ async def api_save_script(request):
         save_json(job_dir / "script.json", script)
         brief = load_json(job_dir / "brief.json") if (job_dir / "brief.json").exists() else {}
         write_caption(job_dir, script, brief)
+        if (job_dir / "final.mp4").is_file():
+            s.output_path.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(job_dir / "caption.txt", s.output_path / f"{slug}.txt")
+            shutil.copyfile(job_dir / "metadata.json", s.output_path / f"{slug}.metadata.json")
         return JSONResponse({
             "ok": True,
             "script": script,
@@ -614,6 +688,8 @@ routes = [
     Route("/api/settings", api_get_settings, methods=["GET"]),
     Route("/api/settings", api_update_settings, methods=["PUT"]),
     Route("/api/topics", api_topics),
+    Route("/api/mascots", api_mascots),
+    Route("/api/encoders", api_encoders),
     Route("/api/jobs", api_list_jobs, methods=["GET"]),
     Route("/api/jobs", api_create_job, methods=["POST"]),
     Route("/api/jobs/batch", api_batch_jobs, methods=["POST"]),
@@ -621,6 +697,9 @@ routes = [
     Route("/api/jobs/{slug}", api_get_job, methods=["GET"]),
     Route("/api/jobs/{slug}", api_delete_job, methods=["DELETE"]),
     Route("/api/jobs/{slug}/script", api_save_script, methods=["PUT"]),
+    Route("/api/jobs/{slug}/preview", api_scene_preview, methods=["POST"]),
+    Route("/api/jobs/{slug}/metadata", api_download_metadata, methods=["GET"]),
+    Route("/api/jobs/{slug}/metadata", api_generate_metadata, methods=["POST"]),
     Route("/api/jobs/{slug}/brief", api_save_brief, methods=["PUT"]),
     Route("/api/jobs/{slug}/caption", api_save_caption, methods=["PUT"]),
     Route("/api/jobs/{slug}/run", api_run_job, methods=["POST"]),

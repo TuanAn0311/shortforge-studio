@@ -11,6 +11,8 @@ Chào mừng bạn đến với bộ tài liệu hướng dẫn sử dụng **Sh
 | [01. Hướng dẫn chạy hệ thống](01-huong-dan-chay-he-thong.md) | Cài đặt môi trường, cấu hình API key, chạy Web Studio & CLI, xử lý lỗi thường gặp | Người cài đặt & vận hành |
 | [02. Hướng dẫn sử dụng giao diện Web](02-huong-dan-giao-dien-web.md) | Hướng dẫn chi tiết từng tab, tạo đơn/hàng loạt, thêm nhiều Script JSON, chỉnh sửa cảnh, chọn tốc độ tải video | Người dùng thao tác hằng ngày |
 | [03. Cấu trúc kịch bản JSON (`script.json`)](03-cau-truc-kich-ban-json.md) | Định dạng JSON cho 3 chế độ (`cream`, `visual`, `stick`), danh sách pose mascot và mẫu copy nhanh | Người viết kịch bản hàng loạt |
+| [04. Nâng cấp Studio](04-nang-cap-studio.md) | Preview cảnh, timeline kéo thả, nhiều mascot, metadata, đồng bộ/webhook, GPU và render song song | Người dùng & vận hành |
+| [Hướng dẫn AI viết script](../HUONG_DAN_AI_VIET_SCRIPT.md) | File độc lập gửi cho bất kỳ AI nào: prompt đầu vào, hợp đồng JSON, 19 layout, pose và kịch bản mẫu hoàn chỉnh | Người dùng AI viết kịch bản |
 
 ---
 

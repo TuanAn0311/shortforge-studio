@@ -1,12 +1,18 @@
 # Secrets & local user settings
 .env
 settings.json
+key
+*.key
+credentials*.json
+token*.json
 
 # Python caches & virtualenvs
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.test-tmp*/
+.test-artifacts/
 .venv/
 venv/
 

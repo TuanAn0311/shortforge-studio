@@ -155,7 +155,7 @@ def compose(plan, timeline, t):
         draw_caption(img, sc, t)
     draw_progress(img, t / plan[-1]["end"])
 
-    if sc["index"] > 0 and t_in < FLASH_T:
+    if not sc.get("_shared_transitions") and sc["index"] > 0 and t_in < FLASH_T:
         a = 0.7 * (1 - t_in / FLASH_T)
         img = Image.blend(img, Image.new("RGB", (W, H), WHITE), a)
     return img.tobytes()

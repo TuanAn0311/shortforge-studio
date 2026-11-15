@@ -157,7 +157,8 @@ def _frame(t, duration, ctx) -> bytes:
 
 
 def render(text: str, path: str, duration: float = 2.5,
-           emojis: list[str] | None = None, pose: str = "react_surprised") -> str:
+           emojis: list[str] | None = None, pose: str = "react_surprised",
+           mascot: str = "cu-thong-minh") -> str:
     duration = max(float(duration or 0), 1.0 / FPS)
     font, lines = _fit(text)
     if not lines:
@@ -179,7 +180,7 @@ def render(text: str, path: str, duration: float = 2.5,
 
     ctx = {
         "imgs": imgs, "cy": cys, "starts": starts, "bar_y": bar_y,
-        "emojis": emojis or [], "mascot": cr.mascot_image(pose),
+        "emojis": emojis or [], "mascot": None if mascot in ("none", "off") else cr.mascot_image(pose, mascot),
     }
 
     frames = max(1, int(round(duration * FPS)))
