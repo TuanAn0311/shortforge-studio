@@ -93,6 +93,7 @@ ALL_LAYOUTS = (
     "bignum", "bars", "steps", "compare", "checklist", "quote",
     "timeline", "ranking", "progress", "grid", "versus",
     "myth", "question", "bubble", "highlight",
+    "cycle", "stack", "calendar", "typewriter", "chapter",
 )
 
 _HANDLERS: dict | None = None
@@ -103,7 +104,8 @@ def _get_handlers() -> dict:
     if _HANDLERS is None:
         from media import cream_layouts as cl
         from media import cream_layouts_ext as ext
-        _HANDLERS = {**cl.HANDLERS, **ext.NEW_HANDLERS}
+        from media import cream_layouts_v2 as v2
+        _HANDLERS = {**cl.HANDLERS, **ext.NEW_HANDLERS, **v2.HANDLERS}
     return _HANDLERS
 
 
@@ -496,7 +498,7 @@ def compose(plan, t: float, mouth_states=None) -> bytes:
     layout = sc["layout"]
     handlers = _get_handlers()
     if layout in handlers:
-        handlers[layout](img, sc["data"], t_in)
+        handlers[layout](img, {**sc["data"], "_layout_duration": max(.1, sc["speak_end"]-sc["start"])}, t_in)
     elif layout == "card":
         _draw_card_scene(img, sc, t_in)
     elif layout == "pills":

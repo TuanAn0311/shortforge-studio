@@ -21,6 +21,7 @@ _composers: OrderedDict = OrderedDict()
 
 def timing_key(scenes, settings):
     text = json.dumps([settings.default_voice, settings.default_rate, settings.pad,
+                       settings.tts_engine, settings.vieneu_voice, settings.vieneu_word_timing,
                        [s.get("voice_text", "") for s in scenes]], ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()
 

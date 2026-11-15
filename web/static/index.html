@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ShortForge Studio</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=posting-2" />
+  <link rel="stylesheet" href="/static/design.css?v=1" />
 </head>
 <body>
   <header class="topbar">
@@ -22,6 +23,8 @@
     <nav class="nav-tabs" role="tablist">
       <button class="nav-btn active" data-tab="studio">Studio &amp; Jobs</button>
       <button class="nav-btn" data-tab="outputs">Thư viện Output</button>
+      <button class="nav-btn" data-tab="posting">Đăng bài</button>
+      <button class="nav-btn" data-tab="automatic">Tự động</button>
       <button class="nav-btn" data-tab="audio">Nhạc &amp; SFX</button>
       <button class="nav-btn" data-tab="settings">Cài đặt</button>
     </nav>
@@ -284,6 +287,92 @@
       </div>
     </section>
 
+    <section class="tab-panel" id="tab-automatic" aria-label="Tự động hóa video">
+      <div class="auto-grid">
+        <section class="panel auto-card">
+          <h2>Trạng thái hệ thống</h2>
+          <div id="autoStatus" aria-live="polite">Đang tải…</div>
+          <label><input type="checkbox" id="autoEnabled"> Cho phép đăng tự động</label>
+          <div class="btn-row"><label>Số video tối đa/ngày <input type="number" id="autoMax" min="1" max="12" value="3"></label>
+            <label>Khoảng cách tối thiểu (giờ) <input type="number" id="autoGap" min="0.5" max="24" step="0.5" value="2"></label></div>
+          <label for="autoBanned">Từ khóa cấm trong caption (phân cách bằng dấu phẩy)</label>
+          <input id="autoBanned" type="text">
+          <button class="btn secondary" id="autoSaveSettings">Lưu cài đặt tự động</button>
+        </section>
+        <section class="panel auto-card">
+          <h2>Chạy từ ý tưởng</h2>
+          <label for="autoIdeas">Mỗi dòng là một ý tưởng</label>
+          <textarea id="autoIdeas" rows="7" placeholder="Nhập một hoặc nhiều ý tưởng…"></textarea>
+          <label for="autoManualScript">Kịch bản JSON nhập tay (tùy chọn, chỉ cho một ý tưởng)</label>
+          <textarea id="autoManualScript" rows="4" class="code-area" placeholder='{"render_mode":"cream","scenes":[...]}'></textarea>
+          <p id="autoIdeaCount" class="muted">0 ý tưởng hợp lệ</p>
+          <div class="btn-row"><label><input type="radio" name="autoMode" value="render" checked> Chỉ render</label>
+            <label><input type="radio" name="autoMode" value="render_and_schedule"> Render và xếp lịch</label></div>
+          <div class="btn-row"><button class="btn primary" id="autoRunSingle" disabled>Chạy một ý tưởng</button>
+            <button class="btn secondary" id="autoRunBatch" disabled>Chạy danh sách</button></div>
+        </section>
+      </div>
+      <section class="panel auto-card" aria-labelledby="autoJobsTitle">
+        <h2 id="autoJobsTitle">Các job tự động</h2>
+        <div id="autoJobs" aria-live="polite">Đang tải…</div>
+      </section>
+      <dialog id="autoDialog" class="post-dialog" aria-labelledby="autoDialogTitle">
+        <h2 id="autoDialogTitle">Xác nhận</h2><p id="autoDialogBody"></p>
+        <div class="btn-row"><button class="btn secondary" id="autoDialogCancel">Hủy</button>
+          <button class="btn primary" id="autoDialogGo">Xác nhận</button></div>
+      </dialog>
+      <dialog id="autoScriptDialog" class="post-dialog" aria-label="Kịch bản chờ duyệt">
+        <h2>Kịch bản chờ duyệt</h2><pre id="autoScriptBody" class="auto-script"></pre>
+        <div class="btn-row"><button class="btn secondary" id="autoScriptClose">Đóng</button>
+          <button class="btn danger" id="autoReject">Từ chối</button><button class="btn primary" id="autoApprove">Duyệt và tiếp tục</button></div>
+      </dialog>
+    </section>
+
+    <section class="tab-panel" id="tab-posting" aria-label="Đăng bài Facebook">
+      <div id="postConnection" class="post-banner"></div>
+      <div class="post-grid">
+        <section class="panel post-column" aria-labelledby="postSourceTitle">
+          <h2 id="postSourceTitle">1. Video có sẵn</h2>
+          <input id="postSearch" type="search" placeholder="Tìm tên video" aria-label="Tìm video" />
+          <div class="btn-row"><button class="btn secondary small" id="postSelectAll">Chọn tất cả</button><button class="btn secondary small" id="postClear">Bỏ chọn</button></div>
+          <p id="postSelectedCount" class="muted">Đã chọn 0 video</p>
+          <div id="postSources" class="post-list" aria-live="polite">Đang tải video…</div>
+        </section>
+        <section class="panel post-column" aria-labelledby="postPlannerTitle">
+          <h2 id="postPlannerTitle">2. Xếp lịch</h2>
+          <div class="btn-row"><button class="btn secondary post-mode active" data-mode="single">Đơn lẻ</button><button class="btn secondary post-mode" data-mode="batch">Hàng loạt</button></div>
+          <div id="postSingle">
+            <p id="postSingleName" class="muted">Chọn một video ở cột bên trái.</p>
+            <video id="postPlayer" controls preload="metadata" class="post-player hidden"></video>
+            <label for="postCaption">Caption</label><textarea id="postCaption" rows="4" readonly></textarea>
+            <button class="btn secondary small" id="postCopy">Sao chép caption</button>
+            <label for="postWhen">Thời điểm đăng (GMT+7)</label><input id="postWhen" type="datetime-local" />
+            <div class="btn-row"><button class="btn secondary small post-quick" data-quick="hour">Sau 1 giờ</button><button class="btn secondary small post-quick" data-quick="tonight">Tối nay 20:00</button><button class="btn secondary small post-quick" data-quick="tomorrow">Sáng mai 07:30</button></div>
+            <p id="postWhenHint" class="post-hint" aria-live="polite"></p>
+            <div class="btn-row"><button class="btn primary" id="postScheduleFacebook" disabled title="Chọn video, giờ đăng và cấu hình Facebook">Lên lịch trên Facebook</button><button class="btn secondary" id="postSaveSingle" disabled title="Chọn một video trước">Chỉ lưu hàng đợi</button><button class="btn secondary" id="postPublishNow" disabled>Đăng ngay</button></div>
+          </div>
+          <div id="postBatch" class="hidden">
+            <p>1. Chọn video ở cột trái → 2. Đặt quy tắc → 3. Xem trước → 4. Áp dụng.</p>
+            <label for="postStart">Ngày bắt đầu</label><input id="postStart" type="date" />
+            <label for="postSlots">Khung giờ, mỗi dòng một giờ</label><textarea id="postSlots" rows="3">07:30
+12:30
+20:00</textarea>
+            <label><input id="postSkipWeekend" type="checkbox" /> Bỏ qua ngày cuối tuần</label>
+            <p id="postBatchSummary" class="muted"></p>
+            <div id="postPreview" class="post-list" aria-live="polite">Chọn video để xem lịch.</div>
+            <div class="btn-row"><button class="btn primary" id="postApplyFacebook" disabled>Lên lịch trên Facebook</button><button class="btn secondary" id="postApply" disabled>Chỉ lưu hàng đợi</button></div>
+          </div>
+        </section>
+        <section class="panel post-column" aria-labelledby="postQueueTitle">
+          <h2 id="postQueueTitle">3. Hàng đợi</h2>
+          <div id="postFilters" class="post-filters"></div>
+          <div class="btn-row post-sticky"><button class="btn secondary" id="postDryRun">Chạy thử</button><button class="btn primary" id="postSubmit" disabled>Gửi 0 video đến hạn</button></div>
+          <div id="postDryResult" class="post-hint hidden"></div>
+          <div id="postQueue" class="post-list" aria-live="polite">Đang tải hàng đợi…</div>
+        </section>
+      </div>
+    </section>
+
     <!-- TAB 2: OUTPUTS -->
     <section class="tab-panel" id="tab-outputs">
       <div class="card">
@@ -413,6 +502,7 @@
             <div class="field">
               <label>Giọng đọc mặc định</label>
               <select id="setVoice"></select>
+              <p class="small muted">Chọn giọng trong nhóm VieNeu để tạo giọng trên máy, hoặc Edge-TTS để dùng giọng trực tuyến.</p>
             </div>
             <div class="field">
               <label>Tốc độ giọng (vd: +0%, +10%, -5%)</label>
@@ -505,8 +595,20 @@
     </div>
   </div>
 
-  <div id="toastContainer" class="toast-container"></div>
+  <div id="toastContainer" class="toast-container" role="status" aria-live="polite"></div>
+  <dialog id="postEditTime" class="post-dialog" aria-labelledby="postEditTimeTitle">
+    <h2 id="postEditTimeTitle">Điều chỉnh lịch đăng</h2>
+    <p id="postEditTimeVideo"></p>
+    <label for="postEditTimeValue">Ngày và giờ mới · GMT+7</label>
+    <input id="postEditTimeValue" type="datetime-local">
+    <p id="postEditTimeHint">Chọn thời điểm cách hiện tại ít nhất 15 phút và trong 30 ngày tới.</p>
+    <div class="btn-row"><button class="btn secondary" id="postEditTimeCancel">Hủy</button><button class="btn primary" id="postEditTimeSave">Lưu thay đổi</button></div>
+  </dialog>
+  <dialog id="postConfirm" class="post-dialog" aria-labelledby="postConfirmTitle"><h2 id="postConfirmTitle">Xác nhận gửi</h2><div id="postConfirmBody"></div><div class="btn-row"><button class="btn secondary" id="postCancel">Hủy</button><button class="btn primary" id="postConfirmGo">Gửi video</button></div></dialog>
   <script src="/static/studio.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=intro-thumbnail-1"></script>
+  <script src="/static/posting.js?v=design-1"></script>
+  <script src="/static/automatic.js?v=design-1"></script>
+  <script src="/static/design.js?v=1"></script>
 </body>
 </html>

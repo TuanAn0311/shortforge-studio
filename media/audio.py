@@ -105,6 +105,9 @@ def _save_words(path: str, words: list) -> None:
 def synthesize(scenes, work, settings: Settings | None = None):
     """Tạo giọng cho từng cảnh. Chỉ dùng đúng giọng đã chọn trong cài đặt."""
     cfg = settings or load_settings()
+    if cfg.tts_engine == "vieneu":
+        from media.vieneu_audio import synthesize as synthesize_vieneu
+        return synthesize_vieneu(scenes, work, cfg)
     os.makedirs(work, exist_ok=True)
     voice = (cfg.default_voice or "vi-VN-HoaiMyNeural").strip()
     rate = (cfg.default_rate or "+0%").strip()

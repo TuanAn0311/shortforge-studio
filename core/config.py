@@ -49,6 +49,9 @@ class Settings:
     pad: float = 0.4
     default_voice: str = "vi-VN-HoaiMyNeural"
     default_rate: str = "+0%"
+    tts_engine: str = "edge"
+    vieneu_voice: str = "Mai Anh"
+    vieneu_word_timing: bool = False
 
     # Âm thanh & Thư mục
     music_dir: str = "music"
@@ -68,6 +71,10 @@ class Settings:
     webhook_url: str = ""
     webhook_kind: str = "generic"
     public_base_url: str = ""
+    auto_publish_enabled: bool = False
+    auto_max_posts_per_day: int = 3
+    auto_min_gap_hours: float = 2.0
+    auto_banned_keywords: str = ""
 
     def resolve(self, rel_or_abs: str) -> Path:
         p = Path(rel_or_abs)
@@ -173,6 +180,8 @@ def save_settings(updates: dict[str, Any]) -> Settings:
 
     if current.ai_provider not in AI_PROVIDERS:
         current.ai_provider = "anthropic"
+    if current.tts_engine not in ("edge", "vieneu"):
+        raise ValueError("TTS engine phải là edge hoặc vieneu")
 
     from media.encoding import ENCODERS
     from media.render_engine import TRANSITIONS
@@ -189,6 +198,10 @@ def save_settings(updates: dict[str, Any]) -> Settings:
         raise ValueError("Số tiến trình cần từ 1–4, chuyển cảnh từ 0.05–1 giây")
     if current.webhook_kind not in ("generic", "discord"):
         raise ValueError("Loại webhook không hợp lệ")
+    if not 1 <= current.auto_max_posts_per_day <= 12:
+        raise ValueError("Giới hạn đăng mỗi ngày phải từ 1 đến 12")
+    if not 0.5 <= current.auto_min_gap_hours <= 24:
+        raise ValueError("Khoảng cách bài đăng phải từ 0.5 đến 24 giờ")
     if current.webhook_url and (urlsplit(current.webhook_url).scheme != "https" or not urlsplit(current.webhook_url).netloc):
         raise ValueError("Webhook phải dùng HTTPS")
     if current.public_base_url and urlsplit(current.public_base_url).scheme not in ("http", "https"):

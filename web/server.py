@@ -42,6 +42,9 @@ from core.pipeline import (
 )
 from media import audio
 from media.mascots import list_mascots
+from web.posting_routes import routes as posting_routes
+from web.auto_routes import routes as auto_routes
+from web.asyncio_compat import lifespan
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -109,6 +112,45 @@ class JobRunner:
 
         self._emit(slug, "status", self.get_status(slug))
         self._pool.submit(self._run_worker, slug, stage, force)
+
+    def start_auto_batch(self, slugs: list[str]) -> None:
+        from core import automation
+        with self._lock:
+            if any(self._jobs.get(slug, RuntimeStatus()).running for slug in slugs):
+                raise RuntimeError("Một job đang chạy; hãy đợi hoặc thử lại.")
+            for slug in slugs:
+                self._jobs[slug] = RuntimeStatus(running=True, stage="Đang chờ", progress=0)
+
+        def worker():
+            for pos, slug in enumerate(slugs):
+                def progress(label: str, pct: int) -> None:
+                    with self._lock:
+                        st = self._jobs[slug]
+                        st.stage, st.progress = label, pct
+                    self._emit(slug, "status", self.get_status(slug))
+                try:
+                    state = automation.run_job(slug, on_progress=progress)
+                    fatal = False
+                    error = state.get("error") or ""
+                    if state["script"] == "needs_review":
+                        error = "Kịch bản chờ duyệt"
+                except FatalAIError:
+                    fatal, error = True, "Lỗi xác thực AI; kiểm tra API key."
+                except Exception as exc:
+                    fatal, error = False, str(exc)
+                with self._lock:
+                    st = self._jobs[slug]
+                    st.running, st.error = False, error
+                    st.progress = 100 if not error else st.progress
+                    st.stage = "Hoàn tất" if not error else "Cần xử lý"
+                self._emit(slug, "done", {"ok": not error, **self.get_status(slug)})
+                if fatal:
+                    with self._lock:
+                        for pending in slugs[pos+1:]:
+                            self._jobs[pending].running = False
+                            self._jobs[pending].stage = "Dừng do lỗi xác thực AI"
+                    break
+        self._pool.submit(worker)
 
     def _run_worker(self, slug: str, stage: str, force: bool) -> None:
         settings = load_settings()
@@ -190,9 +232,11 @@ async def api_health(request):
 
 async def api_get_settings(request):
     s = load_settings()
+    from media.vieneu_audio import voice_options
     return JSONResponse({
         "settings": s.to_public_dict(),
         "voices": VOICE_OPTIONS,
+        "vieneu_voices": voice_options(s),
         "mascots": list_mascots(),
     })
 
@@ -568,6 +612,17 @@ async def api_list_outputs(request):
     return JSONResponse({"outputs": list_outputs(load_settings())})
 
 
+async def api_output_thumbnail(request):
+    from media.thumbnails import thumbnail
+    try:
+        path = await asyncio.to_thread(thumbnail, request.path_params["filename"], load_settings())
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+    except ValueError as exc:
+        return _err(str(exc), 404)
+    except Exception:
+        return _err("Không tạo được ảnh thu nhỏ từ video.", 500)
+
+
 async def api_get_output(request):
     filename = request.path_params["filename"]
     s = load_settings()
@@ -683,6 +738,8 @@ async def api_regen_sfx(request):
 
 
 routes = [
+    *posting_routes,
+    *auto_routes,
     Route("/", index),
     Route("/api/health", api_health),
     Route("/api/settings", api_get_settings, methods=["GET"]),
@@ -706,6 +763,7 @@ routes = [
     Route("/api/jobs/{slug}/events", api_job_events, methods=["GET"]),
     Route("/api/jobs/{slug}/video", api_job_video, methods=["GET"]),
     Route("/api/outputs", api_list_outputs, methods=["GET"]),
+    Route("/api/outputs/{filename}/thumbnail", api_output_thumbnail, methods=["GET"]),
     Route("/api/outputs/{filename}", api_get_output, methods=["GET"]),
     Route("/api/outputs/{filename}", api_delete_output, methods=["DELETE"]),
     Route("/api/music", api_list_music, methods=["GET"]),
@@ -718,4 +776,4 @@ routes = [
     Mount("/static", app=StaticFiles(directory=str(STATIC_DIR)), name="static"),
 ]
 
-app = Starlette(debug=False, routes=routes)
+app = Starlette(debug=False, routes=routes, lifespan=lifespan)

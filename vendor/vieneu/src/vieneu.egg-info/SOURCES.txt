@@ -1,0 +1,107 @@
+LICENSE
+README.md
+README_PYPI.md
+pyproject.toml
+apps/__init__.py
+apps/gradio_main.py
+apps/gradio_xpu.py
+apps/openai_speech.py
+apps/srt_speech.py
+apps/ui_constants.py
+apps/ui_utils.py
+apps/user_voices.py
+apps/web_stream.py
+examples/__init__.py
+examples/main.py
+examples/main_remote.py
+examples/main_v3nano.py
+examples/main_v3turbo.py
+examples/openai_speech_client.py
+examples/audio_ref/example.wav
+examples/audio_ref/example_2.wav
+examples/audio_ref/example_3.wav
+examples/audio_ref/example_4.wav
+examples/audio_ref/example_ngoc_huyen.wav
+examples/srt/sample_vi.srt
+src/vieneu/__init__.py
+src/vieneu/base.py
+src/vieneu/core_xpu.py
+src/vieneu/factory.py
+src/vieneu/fast.py
+src/vieneu/remote.py
+src/vieneu/serve.py
+src/vieneu/standard.py
+src/vieneu/turbo.py
+src/vieneu/utils.py
+src/vieneu/v3nano.py
+src/vieneu/v3turbo.py
+src/vieneu.egg-info/PKG-INFO
+src/vieneu.egg-info/SOURCES.txt
+src/vieneu.egg-info/dependency_links.txt
+src/vieneu.egg-info/entry_points.txt
+src/vieneu.egg-info/requires.txt
+src/vieneu.egg-info/top_level.txt
+src/vieneu/_v3_turbo_engine/__init__.py
+src/vieneu/_v3_turbo_engine/capture_lock.py
+src/vieneu/_v3_turbo_engine/configuration_v3_turbo.py
+src/vieneu/_v3_turbo_engine/hub_load_v3_turbo.py
+src/vieneu/_v3_turbo_engine/inference_v3_turbo.py
+src/vieneu/_v3_turbo_engine/modeling_v3_turbo.py
+src/vieneu/_v3_turbo_engine/onnx_denoiser.py
+src/vieneu/_v3_turbo_engine/onnx_runtime_lite.py
+src/vieneu/_v3_turbo_engine/prompt_v3_turbo.py
+src/vieneu/_v3_turbo_engine/rep_history.py
+src/vieneu/_v3_turbo_engine/speaker/__init__.py
+src/vieneu/_v3_turbo_engine/speaker/audio_utils.py
+src/vieneu/_v3_turbo_engine/speaker/fbank.py
+src/vieneu/_v3_turbo_engine/speaker/onnx_extractor.py
+src/vieneu/assets/voices.json
+src/vieneu/assets/voices_v3_nano.json
+src/vieneu/assets/voices_v3_turbo.json
+src/vieneu/assets/samples/Bình (nam miền Bắc).pt
+src/vieneu/assets/samples/Bình (nam miền Bắc).txt
+src/vieneu/assets/samples/Bình (nam miền Bắc).wav
+src/vieneu/assets/samples/Ly (nữ miền Bắc).pt
+src/vieneu/assets/samples/Ly (nữ miền Bắc).txt
+src/vieneu/assets/samples/Ly (nữ miền Bắc).wav
+src/vieneu/assets/samples/Ngọc (nữ miền Bắc).pt
+src/vieneu/assets/samples/Ngọc (nữ miền Bắc).txt
+src/vieneu/assets/samples/Ngọc (nữ miền Bắc).wav
+src/vieneu/assets/samples/Tuyên (nam miền Bắc).pt
+src/vieneu/assets/samples/Tuyên (nam miền Bắc).txt
+src/vieneu/assets/samples/Tuyên (nam miền Bắc).wav
+src/vieneu/assets/samples/Vĩnh (nam miền Nam).pt
+src/vieneu/assets/samples/Vĩnh (nam miền Nam).txt
+src/vieneu/assets/samples/Vĩnh (nam miền Nam).wav
+src/vieneu/assets/samples/Đoan (nữ miền Nam).pt
+src/vieneu/assets/samples/Đoan (nữ miền Nam).txt
+src/vieneu/assets/samples/Đoan (nữ miền Nam).wav
+src/vieneu/v3_turbo_serve/__init__.py
+src/vieneu/v3_turbo_serve/batched_acoustic.py
+src/vieneu/v3_turbo_serve/batched_backbone.py
+src/vieneu/v3_turbo_serve/cudagraph.py
+src/vieneu/v3_turbo_serve/engine.py
+src/vieneu/v3_turbo_serve/fused.py
+src/vieneu/v3_turbo_serve/stream.py
+src/vieneu_utils/__init__.py
+src/vieneu_utils/core_utils.py
+src/vieneu_utils/phonemize_text.py
+src/vieneu_utils/url_extract.py
+tests/test_babble_guard.py
+tests/test_base_utils.py
+tests/test_capture_lock.py
+tests/test_engine_fast.py
+tests/test_engine_remote.py
+tests/test_engine_standard.py
+tests/test_engine_turbo.py
+tests/test_engine_v3nano.py
+tests/test_factory.py
+tests/test_finetune_lora.py
+tests/test_fused_frame.py
+tests/test_openai_speech.py
+tests/test_rep_history.py
+tests/test_serve_guards.py
+tests/test_speaker_fbank.py
+tests/test_user_voices.py
+tests/test_utils.py
+tests/test_v3turbo_clone_preclean.py

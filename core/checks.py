@@ -143,6 +143,21 @@ def validate_script(
             if layout not in ALL_LAYOUTS:
                 errs.append(f"cảnh {i}: layout không hợp lệ")
                 continue
+            list_rule = {"cycle": ("nodes", 2, 4), "stack": ("tiers", 2, 4), "calendar": ("days", 1, 7)}.get(layout)
+            if list_rule:
+                field, minimum, maximum = list_rule
+                values = sc.get(field, ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] if field == "days" else None)
+                if not isinstance(values, list) or not minimum <= len(values) <= maximum or any(not isinstance(x, str) or not x.strip() for x in values):
+                    errs.append(f"cảnh {i}: {field} cần {minimum}–{maximum} chuỗi không rỗng")
+            if layout == "calendar":
+                marked = sc.get("marked")
+                days = sc.get("days", ["T2", "T3", "T4", "T5", "T6", "T7", "CN"])
+                if not isinstance(marked, list) or any(type(x) is not int or not 0 <= x < (len(days) if isinstance(days, list) else 0) for x in marked):
+                    errs.append(f"cảnh {i}: marked cần các chỉ số ngày hợp lệ, bắt đầu từ 0")
+            if layout in ("typewriter", "chapter"):
+                field, limit = ("text", 80) if layout == "typewriter" else ("title", 40)
+                if not isinstance(sc.get(field), str) or not sc[field].strip() or len(sc[field]) > limit:
+                    errs.append(f"cảnh {i}: {field} cần chuỗi không rỗng, tối đa {limit} ký tự")
             for key in ("pills", "bars", "steps", "checks", "items", "cells", "rows", "emphasis", "brands"):
                 if key in sc and not isinstance(sc[key], list):
                     errs.append(f"cảnh {i}: {key} phải là danh sách")
@@ -198,6 +213,8 @@ def validate_script(
 
 
 REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "cycle": ("nodes",), "stack": ("tiers",), "calendar": ("marked",),
+    "typewriter": ("text",), "chapter": ("title",),
     "bignum": ("big",),
     "bars": ("bars",),
     "steps": ("steps",),
@@ -220,6 +237,8 @@ def layout_problems(scenes: list[dict[str, Any]]) -> list[str]:
         layouts.append(lay)
         for field in REQUIRED_FIELDS.get(lay, ()):
             val = sc.get(field)
+            if lay == "calendar" and field == "marked" and isinstance(val, list):
+                continue
             if val is None or val == "" or val == [] or val == {}:
                 probs.append(f"cảnh {i} (layout={lay}) thiếu trường '{field}'")
     if len(scenes) >= 4:

@@ -135,6 +135,15 @@ Chọn layout khác nhau cho các cảnh liền kề. Dùng ít nhất 5 layout 
 Quy tắc chung: 6 đến 8 cảnh; cảnh 1 là hook; mỗi cảnh một ý;
 nội dung card do bạn viết, không sao chép nguyên văn từ nguồn thật; mascot_pose đổi xen kẽ;
 không tự đặt tên mascot hoặc pose mới. Không đưa khẳng định không có trong brief."""
+WRITE_SYS_CREAM += """
+Bổ sung layout hợp lệ:
+- cycle: nodes gồm 2–4 nhãn ngắn, center tùy chọn. Vòng lặp hoặc chuỗi nhân quả.
+- stack: tiers gồm 2–4 tầng, mục đầu là tầng dưới cùng, mỗi nhãn ngắn.
+- calendar: marked là mảng chỉ số nguyên từ 0; days tùy chọn gồm 1–7 nhãn, mặc định T2 đến CN; label tùy chọn.
+- typewriter: text không rỗng, tối đa 80 ký tự, gõ dần theo thời lượng lời thoại.
+- chapter: chapter là nhãn phần, title không rỗng tối đa 40 ký tự; chỉ dùng khi video có nhiều phần.
+Ưu tiên min(7, số cảnh) layout khác nhau nếu phù hợp nội dung, không dùng một layout quá hai lần.
+"""
 WRITE_SYS_CREAM += "\nmascot_pose chỉ được là một trong: " + ", ".join(MASCOT_POSES)
 
 REVIEW_SYS = """Bạn là biên tập viên kiểm duyệt kịch bản video ngắn tiếng Việt. Đánh giá kịch bản theo brief.

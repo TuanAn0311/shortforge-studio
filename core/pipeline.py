@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import tempfile
 import random
 import shutil
 import time
@@ -68,6 +69,18 @@ def load_json(path: str | Path) -> Any:
 def save_json(path: str | Path, obj: Any) -> None:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
+
+
+def export_file(source: Path, target: Path) -> None:
+    """Expose an output only after its complete contents have been copied."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=target.stem + "-", suffix=".partial", dir=target.parent)
+    os.close(fd)
+    try:
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def new_job(idea: str, settings: Settings | None = None) -> Path:
@@ -230,7 +243,12 @@ def step_render_video(
 
     from media.mascots import ROOT as mascots_root
     asset_version = max((p.stat().st_mtime_ns for p in mascots_root.rglob("*") if p.is_file()), default=0)
-    signature = hashlib.sha256(json.dumps(["cream-lipsync-v1", cfg_copy, s.default_voice, s.default_rate, s.pad,
+    outro_cfg = cfg_copy.get("outro") or {}
+    default_outro = "cu_outro.mp4" if cfg_copy["render_mode"] == "cream" and (cfg_copy.get("mascot") or s.default_mascot) == "cu-thong-minh" else None
+    outro_path = s.resolve(outro_cfg.get("file") or default_outro) if (outro_cfg.get("file") or default_outro) else None
+    outro_version = outro_path.stat().st_mtime_ns if outro_path and outro_path.is_file() else 0
+    signature = hashlib.sha256(json.dumps(["cream-lipsync-v1", "outro-asset-v2", outro_version,
+        cfg_copy, s.default_voice, s.default_rate, s.pad, s.tts_engine, s.vieneu_voice, s.vieneu_word_timing,
         s.video_encoder, s.scene_transition, s.transition_duration, asset_version], sort_keys=True,
         ensure_ascii=False).encode()).hexdigest()
     signature_file = work / "render_signature.json"
@@ -351,13 +369,13 @@ def step_render_video(
 
     s.output_path.mkdir(parents=True, exist_ok=True)
     slug = job_path.name
-    shutil.copy(final, s.output_path / f"{slug}.mp4")
     caption_file = job_path / "caption.txt"
     if caption_file.exists():
-        shutil.copy(caption_file, s.output_path / f"{slug}.txt")
+        export_file(caption_file, s.output_path / f"{slug}.txt")
     from core.publishing import write_metadata, deliver_export
     metadata = write_metadata(job_path, cfg_copy)
-    shutil.copy(job_path / "metadata.json", s.output_path / f"{slug}.metadata.json")
+    export_file(job_path / "metadata.json", s.output_path / f"{slug}.metadata.json")
+    export_file(final, s.output_path / f"{slug}.mp4")
     report = deliver_export(job_path, s, metadata)
     for warning in report["errors"]:
         log(job_path, f"cảnh báo xuất bản: {warning}", on_log)

@@ -61,6 +61,8 @@ body {
 .brand-sub { font-size: 12px; color: var(--muted); }
 
 .nav-tabs { display: flex; gap: 6px; background: var(--bg); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+.nav-tabs { max-width:100%; overflow-x:auto; }
+@media (max-width:1100px) { .topbar { flex-wrap:wrap; } .nav-tabs { order:3; width:100%; } }
 .nav-btn {
   border: none;
   background: transparent;
@@ -79,6 +81,49 @@ body {
 
 /* LAYOUT */
 .container { max-width: 1580px; margin: 0 auto; padding: 16px; }
+.post-grid { display:grid; grid-template-columns: minmax(270px,1fr) minmax(360px,1.25fr) minmax(310px,1fr); gap:16px; align-items:start; }
+.post-column { padding:16px; min-width:0; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); }
+.post-column h2 { margin:0 0 14px; font-size:18px; }
+.post-column label { display:block; margin:12px 0 6px; }
+.post-column input[type="search"], .post-column input[type="date"], .post-column input[type="datetime-local"], .post-column textarea { width:100%; }
+.post-column input[type="checkbox"] { width:auto; }
+.post-list { max-height:65vh; overflow:auto; margin-top:12px; }
+.post-source { display:flex !important; gap:10px; align-items:center; padding:10px; border:1px solid var(--border); border-radius:10px; cursor:pointer; }
+.post-source:hover, .post-item:hover { background:var(--panel-2); }
+.post-source strong, .post-item strong { display:block; overflow-wrap:anywhere; font-size:13px; }
+.post-source small, .post-item small { display:block; color:var(--muted); margin-top:4px; }
+.post-thumb { display:grid; place-items:center; min-width:38px; height:52px; background:var(--panel-2); border-radius:7px; color:var(--accent); }
+.post-player { display:block; width:min(100%,220px); aspect-ratio:9/16; margin:8px auto; background:#000; }
+.post-banner { margin-bottom:14px; padding:10px 14px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--panel); }
+.post-banner:has(.warn) { border-color:#8a6520; background:#322617; }
+.post-hint { white-space:pre-line; color:var(--muted); font-size:13px; margin:10px 0; }
+.post-error { color:#ffaaa9 !important; }
+.post-preview-row, .post-item { border:1px solid var(--border); border-radius:10px; padding:10px; margin:8px 0; }
+.post-preview-row { display:grid; gap:7px; }
+.post-preview-row input { min-width:0; }
+.post-filters { display:flex; flex-wrap:wrap; gap:5px; }
+.post-filters .active, .post-mode.active { border-color:var(--accent); color:#fff; }
+.post-sticky { position:sticky; top:72px; z-index:5; padding:10px 0; background:var(--panel); }
+.post-empty, .post-skeleton { padding:24px 12px; color:var(--muted); text-align:center; border:1px dashed var(--border); border-radius:10px; }
+.post-dialog { width:min(92vw,560px); border:1px solid var(--border); border-radius:12px; background:var(--panel); color:var(--text); padding:20px; }
+.post-dialog::backdrop { background:rgba(0,0,0,.7); }
+.post-dialog ol { max-height:35vh; overflow:auto; padding-left:24px; }
+.post-dialog .btn-row { justify-content:flex-end; }
+.auto-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+.auto-card { padding:18px; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); }
+.auto-card label { display:block; margin:10px 0; }
+.auto-card input[type="radio"], .auto-card input[type="checkbox"] { width:auto; }
+.auto-card input[type="number"] { width:85px; }
+.auto-card textarea, .auto-card input[type="text"] { width:100%; }
+.auto-job { border:1px solid var(--border); border-radius:10px; padding:12px; margin:9px 0; }
+.auto-job h3 { font-size:15px; margin:0 0 8px; }
+.auto-badges { display:flex; gap:6px; flex-wrap:wrap; }
+.auto-progress { display:flex; gap:4px; margin:10px 0; }
+.auto-progress span { height:6px; flex:1; border-radius:4px; background:var(--border); }
+.auto-progress span.done { background:var(--green); }
+.auto-script { max-height:50vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
+@media (max-width:850px) { .auto-grid { grid-template-columns:1fr; } }
+@media (max-width:1099px) { .post-grid { grid-template-columns:1fr; } .post-list { max-height:none; } .post-sticky { top:65px; } }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 

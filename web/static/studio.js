@@ -3,12 +3,15 @@ const studio = { mascots: [], selected: 0, job: null, timer: null, controller: n
 const studioTransitions = { none: "Cắt cảnh", whip_pan: "Whip Pan", zoom_blur: "Zoom Blur", slide_down: "Slide Down" };
 const studioLayouts = ["figure", "card", "pills", "icons", "bignum", "bars", "steps", "compare", "checklist", "quote", "timeline", "ranking", "progress", "grid", "versus", "myth", "question", "bubble", "highlight"];
 const layoutFields = {
+  cycle: ["nodes", "center"], stack: ["tiers"], calendar: ["days", "marked", "label"],
+  typewriter: ["text"], chapter: ["chapter", "title"],
   figure: [], icons: ["left", "right_label"], card: ["card.author", "card.handle", "card.text", "card.highlight", "card.footer"],
   pills: ["pills"], bignum: ["big", "unit", "caption"], bars: ["bars", "unit"], steps: ["steps"],
   compare: ["left.title", "left.items", "right.title", "right.items"], checklist: ["checks"], quote: ["quote", "who"],
   timeline: ["items"], ranking: ["items"], progress: ["value", "label"], grid: ["cells"], versus: ["a", "b"],
   myth: ["rows"], question: ["question", "answer"], bubble: ["text"], highlight: ["text", "mark"],
 };
+studioLayouts.push("cycle", "stack", "calendar", "typewriter", "chapter");
 const studioLabels = { big: "Số lớn", unit: "Đơn vị", caption: "Chú thích", bars: "Thanh số liệu (nhãn | số, mỗi dòng một mục)",
   pills: "Nhãn (mỗi dòng một mục)", steps: "Các bước (mỗi dòng một bước)", checks: "Checklist (mỗi dòng một mục)",
   quote: "Trích dẫn", who: "Tác giả / nguồn", text: "Nội dung", mark: "Từ đánh dấu", question: "Câu hỏi", answer: "Trả lời",
@@ -72,6 +75,8 @@ function layoutFieldText(sc, key) {
 }
 
 function studioField(sc, key, label) {
+  const newLabels = { nodes: "Nút vòng lặp (mỗi dòng một nút, 2–4 nút)", center: "Chữ giữa vòng lặp", tiers: "Các tầng từ đáy lên (2–4 dòng)", days: "Nhãn ngày (1–7 dòng)", marked: "Ngày đánh dấu (chỉ số từ 0, cách nhau bằng dấu phẩy hoặc xuống dòng)", chapter: "Nhãn phần", title: "Tiêu đề phần (tối đa 40 ký tự)" };
+  label ||= newLabels[key];
   return `<div class="field"><label>${escapeHtml(label || studioLabels[key] || key)}</label><textarea rows="2" data-studio-field="${escapeHtml(key)}">${escapeHtml(layoutFieldText(sc, key))}</textarea></div>`;
 }
 
@@ -97,7 +102,8 @@ function studioSceneControls(sc, idx) {
 function writeStudioField(sc, key, raw) {
   let value = raw;
   const lines = String(raw).split("\n").map(v => v.trim()).filter(Boolean);
-  if (["pills", "steps", "checks", "keywords", "left.items", "right.items"].includes(key) || key === "items" && sc.layout === "ranking") value = lines;
+  if (["nodes", "tiers", "days", "pills", "steps", "checks", "keywords", "left.items", "right.items"].includes(key) || key === "items" && sc.layout === "ranking") value = lines;
+  if (key === "marked") value = raw.trim() ? raw.split(/[\s,]+/).map(Number) : [];
   if (key === "bars") value = lines.map(line => { const [label, amount] = line.split("|"); return [label.trim(), Number(amount) || 0]; });
   const pairs = key === "cells" ? ["big", "small"] : key === "rows" ? ["myth", "fact"] : key === "items" && sc.layout === "timeline" ? ["when", "text"] : null;
   if (pairs) value = lines.map(line => { const parts = line.split("|"); return Object.fromEntries(pairs.map((k, i) => [k, (parts[i] || "").trim()])); });
@@ -114,6 +120,7 @@ function writeStudioField(sc, key, raw) {
 }
 
 function ensureStudioLayout(sc) {
+  if (sc.layout === "calendar") { sc.days ??= ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]; sc.marked ??= []; }
   if (sc.layout === "compare") {
     for (const side of ["left", "right"]) {
       if (!sc[side] || typeof sc[side] !== "object" || Array.isArray(sc[side])) sc[side] = { title: "", items: [] };

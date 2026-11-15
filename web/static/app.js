@@ -81,6 +81,8 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     const tab = btn.dataset.tab;
     $(`tab-${tab}`).classList.add("active");
     if (tab === "outputs") loadOutputs();
+    if (tab === "posting") loadPosting();
+    if (tab === "automatic") loadAutomatic();
     if (tab === "audio") { loadMusic(); loadSfx(); }
     if (tab === "settings") loadSettings();
   });
@@ -126,10 +128,14 @@ async function loadSettings() {
   $("setAnthropicKey").value = "";
   $("setOpenaiKey").value = "";
 
-  $("setVoice").innerHTML = state.voices
-    .map((v) => `<option value="${v.id}">${v.label} — ${v.id}</option>`)
-    .join("");
-  $("setVoice").value = s.default_voice;
+  const voiceGroup = (title, prefix, voices) => `<optgroup label="${title}">${voices.map(v => `<option value="${escapeHtml(prefix + ':' + v.id)}">${escapeHtml(v.label)}</option>`).join('')}</optgroup>`;
+  $("setVoice").innerHTML = voiceGroup("VieNeu · Trên máy", "vieneu", data.vieneu_voices || []) + voiceGroup("Edge-TTS · Trực tuyến", "edge", state.voices);
+  $("setVoice").value = s.tts_engine === "vieneu" ? `vieneu:${s.vieneu_voice}` : `edge:${s.default_voice}`;
+  if (!$("setVoice").value) {
+    const value = s.tts_engine === "vieneu" ? `vieneu:${s.vieneu_voice}` : `edge:${s.default_voice}`;
+    $("setVoice").add(new Option(`${s.tts_engine}: ${s.vieneu_voice || s.default_voice} (cần kiểm tra nguồn giọng)`, value));
+    $("setVoice").value = value;
+  }
   $("setRate").value = s.default_rate;
   $("setMinSec").value = s.min_sec;
   $("setMaxSec").value = s.max_sec;
@@ -178,8 +184,10 @@ $("settingsForm").addEventListener("submit", async (e) => {
       openai_base_url: $("setOpenaiBaseUrl").value,
       max_attempts: Number($("setMaxAttempts").value),
       use_web_search: $("setWebSearch").checked,
-      default_voice: $("setVoice").value,
+      default_voice: $("setVoice").value.startsWith("edge:") ? $("setVoice").value.slice(5) : state.settings.default_voice,
       default_rate: $("setRate").value,
+      tts_engine: $("setVoice").value.startsWith("vieneu:") ? "vieneu" : "edge",
+      vieneu_voice: $("setVoice").value.startsWith("vieneu:") ? $("setVoice").value.slice(7) : state.settings.vieneu_voice,
       min_sec: Number($("setMinSec").value),
       max_sec: Number($("setMaxSec").value),
       words_per_sec: Number($("setWps").value),
@@ -811,7 +819,7 @@ async function loadOutputs() {
     const stem = it.filename.replace(/\.mp4$/i, "");
     return `
     <div class="output-card" data-filename="${escapeHtml(it.filename)}" data-stem="${escapeHtml(stem)}">
-      <video controls preload="metadata" src="/api/outputs/${encodeURIComponent(it.filename)}"></video>
+      <video controls preload="none" poster="/api/outputs/${encodeURIComponent(it.filename)}/thumbnail" src="/api/outputs/${encodeURIComponent(it.filename)}"></video>
       <div class="mono small">${escapeHtml(it.filename)}</div>
       <div class="small muted">${fmtSize(it.size)}</div>
       ${it.caption ? `<div class="small" style="white-space:pre-wrap;max-height:68px;overflow:auto;">${escapeHtml(it.caption)}</div>` : ""}

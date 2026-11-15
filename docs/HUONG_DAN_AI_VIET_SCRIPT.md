@@ -105,6 +105,18 @@ Mặc định viết 6–8 cảnh cho video 30–60 giây. Bộ kiểm tra AI c�
 
 ## 4. Chế độ cream: nền kem, layout và mascot
 
+Các layout bổ sung có thể dùng trong `scenes`:
+
+| Layout | Dữ liệu | Quy tắc |
+|---|---|---|
+| `cycle` | `nodes`, `center` tùy chọn | 2–4 nhãn ngắn, sơ đồ vòng lặp |
+| `stack` | `tiers` | 2–4 tầng, mục đầu ở đáy |
+| `calendar` | `marked`, `days` và `label` tùy chọn | `marked` là mảng chỉ số nguyên từ 0; `days` gồm 1–7 nhãn, mặc định T2 đến CN |
+| `typewriter` | `text` | Không rỗng, tối đa 80 ký tự; tự điều chỉnh tốc độ theo lời thoại |
+| `chapter` | `title`, `chapter` tùy chọn | Tiêu đề không rỗng, tối đa 40 ký tự; dùng để chia phần |
+
+Các layout trên hỗ trợ `accent`: `orange`, `green`, `gold`, `blue`, `purple`. Ưu tiên tối đa 7 loại khác nhau tùy số cảnh và nội dung; không bắt buộc video dưới 7 cảnh có đủ 7 loại.
+
 ### Các trường chung của scene cream
 
 | Trường | Cách dùng |

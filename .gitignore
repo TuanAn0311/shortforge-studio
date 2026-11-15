@@ -15,10 +15,12 @@ __pycache__/
 .test-artifacts/
 .venv/
 venv/
+runtime/
 
 # Generated jobs, outputs & temporary renders
 jobs/
 output/
+queue/
 work/
 final.mp4
 *.tmp*

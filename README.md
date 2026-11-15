@@ -150,6 +150,30 @@ Cấu hình tập trung trong `core/config.py` (`Settings`), đọc `.env` và g
 - Font tiếng Việt trên Windows (`C:\Windows\Fonts\arialbd.ttf` hoặc `segoeui.ttf` — cấu hình trong `media/intro.py`)
 - Thư viện Python chính: `anthropic`, `openai`, `edge-tts`, `gTTS`, `pillow`, `starlette`, `uvicorn`, `python-multipart`, `python-dotenv`, `pytest`
 
+### Tải video lên Facebook Page
+
+Điền `FB_PAGE_ID` và `FB_PAGE_TOKEN` vào `.env` (xem `.env.example`). Lệnh mặc định tạo bản nháp trên Page:
+
+```powershell
+python scripts/facebook_upload.py output/ten-video.mp4
+```
+
+Caption được đọc từ `output/ten-video.txt`; có thể chỉ định file khác bằng `--caption`. Chỉ dùng `--publish` khi muốn đăng ngay, hoặc `--schedule UNIX_SECONDS` để đặt lịch. Cần cài `requests` và `python-dotenv` trong môi trường Python đang chạy Studio.
+
+Để xếp lịch hàng loạt vào 07:30, 12:30 và 20:00 (giờ Việt Nam), dùng:
+
+Luồng **Tự động** từ ý tưởng đến video và lịch Facebook được hướng dẫn tại
+`docs/07-tu-dong-end-to-end.md`.
+
+```powershell
+python scripts/schedule.py build
+python scripts/schedule.py submit --dry-run
+python scripts/schedule.py status
+python scripts/schedule.py submit
+```
+
+Hàng đợi nằm tại `queue/posts.json` và được ghi sau từng video. `submit` chỉ xử lý video trong 30 ngày tới; Facebook giữ lịch sau khi nhận. Nếu trạng thái là `submitting` hoặc `needs_review`, kiểm tra video trong Meta Business Suite trước khi sửa hàng đợi để tránh đăng trùng. Có thể đặt `FB_AFFILIATE_LINE` trong `.env` để chèn dòng công bố vào đầu mô tả.
+
 ### Lệnh chạy
 - **Mở giao diện Web Studio**:
   ```powershell
