@@ -105,6 +105,7 @@ def _save_words(path: str, words: list) -> None:
 def synthesize(scenes, work, settings: Settings | None = None):
     """Tạo giọng cho từng cảnh. Chỉ dùng đúng giọng đã chọn trong cài đặt."""
     cfg = settings or load_settings()
+    from media.speech_text import visible_text, visible_words
     if cfg.tts_engine == "vieneu":
         from media.vieneu_audio import synthesize as synthesize_vieneu
         return synthesize_vieneu(scenes, work, cfg)
@@ -113,7 +114,10 @@ def synthesize(scenes, work, settings: Settings | None = None):
     rate = (cfg.default_rate or "+0%").strip()
     need_delay = False
     for s in scenes:
-        key = hashlib.md5(f"{voice}|{rate}|{s['voice_text']}".encode("utf-8")).hexdigest()[:12]
+        text = visible_text(s["voice_text"])
+        if not text:
+            raise ValueError("Cảnh cần lời thoại ngoài thẻ cảm xúc.")
+        key = hashlib.md5(f"{voice}|{rate}|{text}".encode("utf-8")).hexdigest()[:12]
         path = os.path.join(work, f"voice_{key}.mp3")
         words_path = path.replace(".mp3", ".words.json")
 
@@ -133,7 +137,7 @@ def synthesize(scenes, work, settings: Settings | None = None):
         if words is None:
             if need_delay:
                 time.sleep(0.35)
-            words = _generate_tts_with_words_file(s["voice_text"], voice, rate, path)
+            words = _generate_tts_with_words_file(text, voice, rate, path)
             _save_words(words_path, words)
             need_delay = True
 
@@ -143,12 +147,12 @@ def synthesize(scenes, work, settings: Settings | None = None):
             # Nếu file cache cũ bị hỏng, tạo lại một lần
             if os.path.exists(path):
                 os.remove(path)
-            words = _generate_tts_with_words_file(s["voice_text"], voice, rate, path)
+            words = _generate_tts_with_words_file(text, voice, rate, path)
             _save_words(words_path, words)
             dur = probe_duration(path)
 
         s["_audio"] = path
-        s["_words"] = words
+        s["_words"] = visible_words(words)
         s["duration"] = dur + cfg.pad
 
 

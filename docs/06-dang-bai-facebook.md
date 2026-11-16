@@ -1,5 +1,7 @@
 # Đăng bài Facebook trong Studio
 
+Mọi lượt upload mới (đăng ngay, bản nháp, đặt lịch, CLI và luồng tự động) gửi kèm ảnh cuối intro qua trường `thumb` của API Page Videos. Ảnh được trích trước đoạn fade-out ở 1080 px chiều ngang và lưu cache. Nếu không tạo được ảnh, upload dừng trước khi gửi. CLI có thể chọn ảnh khác bằng `--thumbnail path/to/cover.jpg`. Các bài đã upload trước khi có thay đổi này cần đổi ảnh bìa riêng trên Facebook; ảnh poster trong Studio không thay thế ảnh của bài cũ.
+
 Tab **Đăng bài** dùng chung `queue/posts.json` với lệnh `scripts/schedule.py`.
 Nút **Lên lịch trên Facebook** gửi video lên Meta ngay sau hộp thoại xác nhận,
 kèm thời điểm đăng; khi Meta trả ID video, máy có thể tắt trước giờ đăng.

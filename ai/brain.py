@@ -196,7 +196,13 @@ def write_script(
 {"titles": ["3 tiêu đề khác nhau để A/B test, tối đa 100 ký tự mỗi tiêu đề"],
  "description": "mô tả dễ tìm kiếm cho TikTok/YouTube Shorts, dùng từ khóa ngành tự nhiên và lời mời tương tác",
  "hashtags": ["5 đến 10 hashtag liên quan ngành và nội dung"]}.
-Không bịa số liệu, không tự nhận hashtag đang thịnh hành khi chưa có dữ liệu xác minh."""
+Không bịa số liệu, không tự nhận hashtag đang thịnh hành khi chưa có dữ liệu xác minh.
+Thẻ cảm xúc chỉ dùng với VieNeu, không bắt buộc và nên dùng ít: chỉ [cười], [thở dài], [hắng giọng].
+Tối đa 3 thẻ cho cả video, tối đa 1 thẻ mỗi cảnh. Chỉ đặt ở đầu voice_text, trước một câu hoàn chỉnh.
+Không đặt giữa câu, cuối câu hay nối nhiều thẻ. Tránh thẻ ở cảnh số liệu, định nghĩa hoặc câu hỏi dài.
+Không đưa thẻ vào tiêu đề, phụ đề, caption, publishing hay chữ trên layout."""
+    if s.tts_engine != "vieneu":
+        system += "\nĐang dùng Edge-TTS: không thêm thẻ cảm xúc vào voice_text."
     return ask_json(system, user, s.model_write, 4000, settings=s)
 
 

@@ -13,6 +13,7 @@ const postError = (message) => '<div class="post-empty">⚠ ' + postEsc(message)
   ' <button class="btn secondary small" onclick="loadPosting()">Thử lại</button></div>';
 const postStatus = { pending: ["⏳", "Chờ"], scheduled: ["✓", "Đã lên lịch"],
   published: ["✓", "Đã đăng"],
+  remote_missing: ["↷", "Không còn lịch Facebook"],
   failed: ["!", "Lỗi"], skipped: ["↷", "Bỏ qua"], submitting: ["…", "Đang gửi"],
   needs_review: ["?", "Cần kiểm tra"] };
 
@@ -20,18 +21,43 @@ async function loadPosting() {
   $("postSources").innerHTML = $("postQueue").innerHTML = '<div class="post-skeleton">Đang tải…</div>';
   try {
     const [s, p, c] = await Promise.all([api("/api/posts/sources"), api("/api/posts"), api("/api/posts/status")]);
-    posting.sources = s.sources; posting.posts = p.posts; posting.configured = c.configured;
+    posting.sources = s.sources; posting.posts = p.posts.filter(x => !x.hidden); posting.configured = c.configured;
     posting.selected = new Set([...posting.selected].filter(v => posting.sources.some(x => x.filename === v)));
     $("postConnection").innerHTML = c.configured
       ? '<span class="pill ok">✓ Đã kết nối Facebook</span>'
       : '<span class="pill warn">⚠ Chưa kết nối Facebook</span> Bạn vẫn có thể xếp lịch, nhưng không gửi được. Xem hướng dẫn trong Cài đặt.';
     renderPostSources(); renderPostQueue(); renderPostPlanner();
+    $("postSync").disabled = !posting.configured || postSyncBusy;
+    if (posting.configured && Date.now() - postLastSync > 60000 && !postSyncBusy) syncPostSchedule();
   } catch (err) {
     $("postSources").innerHTML = postError(err.message);
     $("postQueue").innerHTML = postError(err.message);
     toast("Không tải được tab Đăng bài. Hãy thử lại.", "err");
   }
 }
+
+let postLastSync = 0, postSyncBusy = false;
+async function syncPostSchedule() {
+  if (postSyncBusy) return;
+  postSyncBusy = true; postLastSync = Date.now();
+  const btn = $("postSync");
+  btn.disabled = true; btn.textContent = "Đang đọc lịch Facebook…";
+  $("postSyncStatus").textContent = "Đang đối chiếu lịch trên Facebook với hàng đợi…";
+  try {
+    const result = await api("/api/posts/sync", postJson({}));
+    $("postSyncStatus").textContent = `Facebook có ${result.remote_total || 0} bài đang lên lịch. Đã đối chiếu ${result.checked} bản ghi, khôi phục ${result.restored || 0}, cập nhật ${result.updated} giờ đăng, gỡ ${result.removed || 0} bài khỏi lịch giữ chỗ.` +
+      (result.warnings.length ? " " + result.warnings.join(" ") : "");
+    posting.posts = (await api("/api/posts")).posts.filter(x => !x.hidden);
+    renderPostQueue();
+    if (posting.mode === "batch") refreshPostPreview();
+  } catch (err) {
+    $("postSyncStatus").textContent = err.message + " Lịch trong Studio chưa được cập nhật.";
+  } finally {
+    postSyncBusy = false; btn.disabled = !posting.configured;
+    btn.textContent = "↻ Đồng bộ lịch từ Facebook";
+  }
+}
+$("postSync").onclick = syncPostSchedule;
 
 function renderPostSources() {
   const term = $("postSearch").value.toLocaleLowerCase("vi");
@@ -103,7 +129,7 @@ function renderPostPreview() {
   let errors = 0;
   $("postPreview").innerHTML = rows.map((r, i) => {
     const dup = times.indexOf(r.publish_at) !== i;
-    const occupied = posting.posts.some(x => x.status !== "skipped" && x.publish_at === r.publish_at);
+    const occupied = posting.posts.some(x => ["pending","scheduled","submitting","needs_review","failed"].includes(x.status) && x.publish_at === r.publish_at);
     const warning = r.warning || (dup ? "Trùng giờ trong bản xem trước" : occupied ? "Khung giờ đã có video" : "");
     if (warning) errors++;
     return `<div class="post-preview-row ${warning ? "post-error" : ""}">
@@ -140,14 +166,14 @@ function eligiblePosts() {
 
 function renderPostQueue() {
   const cats = [["all","Tất cả"],["pending","Chờ"],["scheduled","Đã lên lịch"],
-    ["failed","Lỗi"],["skipped","Bỏ qua"]];
-  $("postFilters").innerHTML = cats.map(([key,label]) => `<button class="btn secondary small ${posting.filter===key?"active":""}" data-filter="${key}">${label} (${key==="all"?posting.posts.length:posting.posts.filter(x=>x.status===key).length})</button>`).join("");
+    ["failed","Lỗi"],["skipped","Bỏ qua"],["remote_missing","Lưu trữ"]];
+  $("postFilters").innerHTML = cats.map(([key,label]) => `<button class="btn secondary small ${posting.filter===key?"active":""}" data-filter="${key}">${label} (${key==="all"?posting.posts.filter(x=>x.status!=="remote_missing").length:posting.posts.filter(x=>x.status===key).length})</button>`).join("");
   $("postFilters").querySelectorAll("[data-filter]").forEach(el => el.onclick = () => { posting.filter=el.dataset.filter; renderPostQueue(); });
   const ready = eligiblePosts();
   $("postSubmit").textContent = `Gửi ${ready.length} video đến hạn`;
   $("postSubmit").disabled = !ready.length || !posting.configured || posting.busy;
   $("postSubmit").title = posting.configured ? (!ready.length ? "Chưa có video đủ điều kiện" : "") : "Chưa cấu hình Facebook";
-  const rows = [...posting.posts].filter(x => posting.filter === "all" || x.status === posting.filter)
+  const rows = [...posting.posts].filter(x => posting.filter === "all" ? x.status !== "remote_missing" : x.status === posting.filter)
     .sort((a,b) => (a.publish_at || "").localeCompare(b.publish_at || ""));
   $("postQueue").innerHTML = !posting.posts.length
     ? '<div class="post-empty">▣ Chưa có video nào được xếp lịch. Chọn video ở cột bên trái để bắt đầu.</div>'
@@ -159,9 +185,10 @@ function renderPostQueue() {
            ${x.status==="failed"?`<button class="btn secondary small" data-post-action="retry" data-idx="${x.idx}">Thử lại</button>`:""}
            <button class="btn secondary small" data-post-action="skip" data-idx="${x.idx}">Bỏ qua</button>`
         : x.status === "skipped" ? `<button class="btn secondary small" data-post-action="restore" data-idx="${x.idx}">Khôi phục</button>` : "";
-      return `<article class="post-item"><div><span class="pill ${x.status==="scheduled"?"ok":x.status==="failed"?"err":"muted"}">${icon} ${label}</span> #${x.idx+1}</div>
+      return `<article class="post-item" data-list-id="${x.idx}" data-list-status="${x.status}"><div><span class="pill ${x.status==="scheduled"?"ok":x.status==="failed"?"err":"muted"}">${icon} ${label}</span> #${x.idx+1}</div>
         <strong>${postEsc(x.video)}</strong><small>${postFmt(x.publish_at)}</small>
         ${x.error ? `<p class="post-error">${postEsc(x.error)}</p>` : ""}
+        ${x.sync_error ? `<p class="small muted">${postEsc(x.sync_error)}</p>` : ""}
         ${x.fb_video_id ? `<a href="https://www.facebook.com/watch/?v=${encodeURIComponent(x.fb_video_id)}" target="_blank" rel="noopener">Mở trên Facebook</a>` : ""}
         <div class="btn-row">${actions}</div></article>`;
     }).join("");
@@ -216,10 +243,13 @@ $("postEditTimeSave").onclick = async () => {
 };
 
 function postConfirm(title, html, label, action) {
+  if (posting.busy) { toast("Đang gửi video. Hãy đợi kết quả trước khi gửi tiếp.", "err"); return; }
   posting.opener = document.activeElement; posting.confirmAction = action;
   $("postConfirmTitle").textContent = title;
   $("postConfirmBody").innerHTML = html;
   $("postConfirmGo").textContent = label;
+  $("postUploadStatus").classList.add("hidden");
+  $("postCancel").textContent = "Hủy";
   $("postConfirm").showModal();
   $("postCancel").focus();
 }
@@ -227,11 +257,33 @@ function postConfirm(title, html, label, action) {
 $("postCancel").onclick = () => $("postConfirm").close();
 $("postConfirm").addEventListener("close", () => { posting.confirmAction=null; posting.opener?.focus(); });
 $("postConfirmGo").onclick = async () => {
+  if (posting.busy) return;
   const action = posting.confirmAction;
+  if (!action) return;
+  posting.busy = true;
+  const started = Date.now();
+  $("postCancel").textContent = "Đóng cửa sổ";
+  $("postUploadStatus").classList.remove("hidden");
+  function showElapsed() {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    $("postUploadStatus").textContent = `Đang tải video và chờ phản hồi Facebook · ${Math.floor(seconds/60)} phút ${seconds%60} giây. ` +
+      (seconds >= 60 ? "Thời gian phụ thuộc dung lượng video, tốc độ upload và phản hồi của Facebook. " : "Studio đang gửi cả file video, không chỉ giờ đăng. ") +
+      "Đóng cửa sổ này không hủy upload. Giữ Studio và máy đang chạy đến khi có kết quả; không gửi lại video.";
+  }
+  showElapsed();
+  const timer = setInterval(showElapsed, 1000);
   $("postConfirmGo").disabled = true; $("postConfirmGo").textContent = "Đang gửi…";
   try { await action(); $("postConfirm").close(); }
   catch (err) { toast(err.message + " Hãy kiểm tra Page và thử lại.", "err"); }
-  finally { $("postConfirmGo").disabled = false; }
+  finally {
+    clearInterval(timer); posting.busy = false;
+    $("postConfirmGo").disabled = false;
+    $("postUploadStatus").classList.add("hidden");
+    $("postCancel").textContent = "Hủy";
+    $("postConfirmGo").textContent = "Đã xử lý · đóng và kiểm tra hàng đợi";
+    posting.confirmAction = null;
+    renderPostQueue(); renderPostWhen();
+  }
 };
 $("postSearch").oninput = renderPostSources;
 $("postSelectAll").onclick = () => { posting.sources.forEach(x=>posting.selected.add(x.filename)); renderPostSources(); renderPostPlanner(); };

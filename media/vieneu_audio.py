@@ -32,6 +32,7 @@ def voice_options(settings):
 
 def synthesize(scenes, work, settings):
     from media.audio import probe_duration
+    from media.speech_text import visible_words
     repo = VENDOR
     python = RUNTIME / "python/python.exe"
     if not python.is_file():
@@ -88,5 +89,5 @@ def synthesize(scenes, work, settings):
                 Path(name).unlink(missing_ok=True)
     for scene, path, words_path in targets:
         scene["_audio"] = str(path)
-        scene["_words"] = json.loads(words_path.read_text(encoding="utf-8"))
+        scene["_words"] = visible_words(json.loads(words_path.read_text(encoding="utf-8")))
         scene["duration"] = probe_duration(path) + settings.pad

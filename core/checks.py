@@ -4,6 +4,7 @@ from typing import Any
 import math
 
 from core.config import Settings, load_settings
+from media.speech_text import visible_text, unsupported_cues, TAG
 from media.cream_layouts_ext import NEW_REQUIRED
 
 POSES = {"stand", "wave", "point", "cheer", "walk"}
@@ -27,7 +28,7 @@ def estimate_seconds(cfg: dict[str, Any], settings: Settings | None = None) -> f
     if not isinstance(cfg, dict):
         return 0.0
     scenes = cfg.get("scenes") or []
-    words = sum(len(str(sc.get("voice_text", "")).split()) for sc in scenes)
+    words = sum(len(visible_text(sc.get("voice_text", "")).split()) for sc in scenes)
     body = words / max(s.words_per_sec, 0.5) + s.pad * len(scenes)
 
     title = cfg.get("title") or {}
@@ -66,6 +67,25 @@ def _valid_prop(p: Any) -> bool:
     if p.get("kind") == "icon":
         return p.get("name") in ICONS
     return False
+
+
+def check_tags(scenes) -> list[str]:
+    errors, total = [], 0
+    for i, scene in enumerate(scenes, 1):
+        if not isinstance(scene, dict):
+            continue
+        text = str(scene.get("voice_text", ""))
+        tags = list(TAG.finditer(text))
+        total += len(tags)
+        if len(tags) > 1:
+            errors.append(f"cảnh {i}: có {len(tags)} thẻ cảm xúc, tối đa 1")
+        for tag in unsupported_cues(text):
+            errors.append(f"cảnh {i}: thẻ {tag} không được hỗ trợ")
+        if tags and text[:tags[0].start()].strip():
+            errors.append(f"cảnh {i}: thẻ cảm xúc phải đặt ở đầu cảnh")
+    if total > 3:
+        errors.append(f"video có {total} thẻ cảm xúc, tối đa 3")
+    return errors
 
 
 def validate_script(
@@ -111,6 +131,7 @@ def validate_script(
     elif strict_scene_count and not 4 <= len(scenes) <= 10:
         errs.append(f"số cảnh là {len(scenes)}, cần từ 4 đến 10")
 
+    errs.extend(check_tags(scenes))
     shakes = 0
     for i, sc in enumerate(scenes, 1):
         if not isinstance(sc, dict):
@@ -123,6 +144,8 @@ def validate_script(
             errs.append(f"cảnh {i}: chuyển cảnh không hợp lệ")
         if not isinstance(sc.get("voice_text"), str) or not sc.get("voice_text", "").strip():
             errs.append(f"cảnh {i}: thiếu lời thoại")
+        elif not visible_text(sc["voice_text"]):
+            errs.append(f"cảnh {i}: cần lời thoại ngoài thẻ cảm xúc")
 
         if mode == "stick":
             if sc.get("pose") not in POSES:

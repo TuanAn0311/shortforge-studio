@@ -168,3 +168,32 @@ def test_duration_cache_invalidates_on_file_change(isolated_queue, monkeypatch):
     (isolated_queue / "a.mp4").write_bytes(b"updated-video")
     posting.sources()
     assert len(calls) == 4
+
+
+def test_uncertain_upload_keeps_reason_and_timing(isolated_queue, monkeypatch):
+    posting.schedule(["a.mp4"], [future()])
+    monkeypatch.setenv("FB_PAGE_ID", "123")
+    monkeypatch.setenv("FB_PAGE_TOKEN", "test-token")
+    def upload(*args, **kwargs):
+        raise posting.FacebookUncertainError("Facebook chưa rõ kết quả: ReadTimeout")
+    monkeypatch.setattr(posting.q, "upload_video", upload)
+    result = posting.submit_one(0)
+    assert result["status"] == "needs_review"
+    assert "ReadTimeout" in result["error"]
+    assert result["upload_started_at"]
+    assert result["upload_finished_at"]
+    assert result["upload_elapsed_sec"] >= 0
+
+
+def test_hide_queue_preserves_history_and_skips_pending(isolated_queue):
+    posting.schedule(["a.mp4", "b.mp4"], [future(), future(3)])
+    with posting.q.queue_lock():
+        items = posting.q.load_queue()
+        items[1].update(status="scheduled", fb_video_id="42")
+        posting.q.save_queue(items)
+    assert posting.change(0, "hide")["status"] == "skipped"
+    assert posting.change(1, "hide")["fb_video_id"] == "42"
+    rows = posting.list_posts()
+    assert len(rows) == 2
+    assert all(row["hidden"] for row in rows)
+    assert posting.occupies_slot(rows[1])

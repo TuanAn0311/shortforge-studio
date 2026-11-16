@@ -6,6 +6,13 @@
   --radius:16px;
 }
 body { font-family:"Segoe UI",system-ui,sans-serif; font-size:14px; line-height:1.6; }
+.live-update-banner { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:1000; display:flex; align-items:center; gap:16px; width:max-content; max-width:calc(100vw - 24px); padding:14px 18px; border:1px solid #9d7255; border-radius:12px; background:#29221e; color:#f5e6d9; box-shadow:0 8px 30px #0008; font-size:13px; }
+.list-toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(95px,.55fr); gap:8px; margin:12px 0; }
+.list-actions { grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.list-check { width:17px!important; height:17px; accent-color:var(--accent); cursor:pointer; flex:none; margin:0 8px 8px 0; }
+.list-filtered-out { display:none!important; }
+.list-delete-result { color:#ffb8b8!important; }
+@media(max-width:600px) { .live-update-banner { flex-direction:column; align-items:stretch; } }
 button,input,select,textarea { font:inherit; }
 button,a,input,textarea,select { -webkit-tap-highlight-color:transparent; }
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible {

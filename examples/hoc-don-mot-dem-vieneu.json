@@ -1,0 +1,176 @@
+{
+  "render_mode": "cream",
+  "mascot": "cu-thong-minh",
+  "transition": "zoom_blur",
+  "title": {
+    "text": "Học dồn một đêm",
+    "duration": 1.2,
+    "style": "hook",
+    "emojis": [
+      "😅",
+      "📚"
+    ],
+    "mascot_pose": "react_surprised"
+  },
+  "outro": {
+    "file": "cu_outro.mp4",
+    "text": "Theo dõi Cú Thông Minh nhé!",
+    "duration": 4
+  },
+  "scenes": [
+    {
+      "layout": "figure",
+      "mascot_pose": "react_surprised",
+      "visual": {
+        "emoji": "😅"
+      },
+      "emphasis": [
+        "đêm"
+      ],
+      "sfx": true,
+      "voice_text": "[cười] Tối hôm trước kỳ thi, bạn mở sách ra và nghĩ: đêm nay học hết cũng được. Nghe quen không?"
+    },
+    {
+      "layout": "question",
+      "mascot_pose": "idea_question",
+      "question": "Học dồn một đêm có hiệu quả không?",
+      "answer": "Thử nhớ lại trước",
+      "emphasis": [
+        "dồn"
+      ],
+      "sfx": true,
+      "voice_text": "[thở dài] Học dồn một đêm có thật sự hiệu quả không? Nhiều người đã thử, và kết quả thường không như mong đợi."
+    },
+    {
+      "layout": "myth",
+      "mascot_pose": "teach_explain",
+      "rows": [
+        {
+          "myth": "Học càng khuya càng nhớ",
+          "fact": "Não cần thời gian để sắp xếp lại kiến thức"
+        }
+      ],
+      "emphasis": [
+        "khuya"
+      ],
+      "sfx": true,
+      "voice_text": "Nhiều người nghĩ học càng khuya càng nhớ. Thực ra, não thường cần thời gian để sắp xếp lại những gì đã học."
+    },
+    {
+      "layout": "steps",
+      "mascot_pose": "teach_left",
+      "steps": [
+        "Chia nội dung thành ba phần",
+        "Học mỗi phần trong một buổi",
+        "Ôn lại trước khi ngủ"
+      ],
+      "emphasis": [
+        "buổi"
+      ],
+      "sfx": true,
+      "voice_text": "Thử chia nội dung thành ba phần. Mỗi phần học trong một buổi, rồi ôn lại trước khi ngủ."
+    },
+    {
+      "layout": "versus",
+      "mascot_pose": "react_worried",
+      "a": "Học nhồi một đêm",
+      "b": "Học rải đều vài buổi",
+      "accent": "orange",
+      "emphasis": [
+        "rải"
+      ],
+      "sfx": true,
+      "voice_text": "Học nhồi một đêm thì mệt và dễ quên. Học rải đều vài buổi thì dễ giữ hơn. Biết vậy mà nhiều khi vẫn chọn cách cũ."
+    },
+    {
+      "layout": "bignum",
+      "mascot_pose": "teach_chart",
+      "big": "3",
+      "unit": "buổi ôn",
+      "caption": "Gợi ý để thử, không bắt buộc",
+      "accent": "gold",
+      "emphasis": [
+        "ba"
+      ],
+      "sfx": true,
+      "voice_text": "Thử ba buổi ôn ngắn trước kỳ thi, mỗi buổi chỉ một phần nội dung. Đây là gợi ý, bạn tự điều chỉnh nhé."
+    },
+    {
+      "layout": "card",
+      "mascot_pose": "teach_explain",
+      "card": {
+        "author": "Ghi chú học tập",
+        "handle": "",
+        "text": "Ôn lại sau khi đã quên một chút thường giúp nhớ rõ hơn đọc lại ngay.",
+        "highlight": "ôn lại sau khi đã quên một chút",
+        "footer": "Gợi ý thực hành"
+      },
+      "emphasis": [
+        "quên"
+      ],
+      "sfx": true,
+      "voice_text": "Ôn lại sau khi đã quên một chút thường giúp nhớ rõ hơn là đọc lại ngay. Đây là điều nhiều người ít thử."
+    },
+    {
+      "layout": "checklist",
+      "mascot_pose": "idea_thumbs",
+      "checks": [
+        "Đã chia nội dung chưa?",
+        "Đã đặt lịch ôn chưa?",
+        "Đã ngủ đủ giấc chưa?"
+      ],
+      "accent": "green",
+      "emphasis": [
+        "ngủ"
+      ],
+      "sfx": true,
+      "voice_text": "Trước kỳ thi, hãy tự hỏi: đã chia nội dung chưa, đã đặt lịch ôn chưa, và đã ngủ đủ giấc chưa? Câu cuối đừng bỏ qua nhé."
+    },
+    {
+      "layout": "quote",
+      "mascot_pose": "react_confident",
+      "quote": "Học ít mà đều còn hơn học nhiều mà dồn vào một đêm.",
+      "who": "Gợi ý thực hành",
+      "accent": "purple",
+      "emphasis": [
+        "đều"
+      ],
+      "sfx": true,
+      "voice_text": "Học ít mà đều còn hơn học nhiều mà dồn vào một đêm. Câu này ai cũng nghe qua, nhưng làm được mới khó."
+    },
+    {
+      "layout": "bubble",
+      "mascot_pose": "idea_jump",
+      "text": "Kỳ thi này bạn đang chuẩn bị theo cách nào? Comment cho Cú biết nhé!",
+      "accent": "orange",
+      "emphasis": [
+        "comment"
+      ],
+      "sfx": true,
+      "voice_text": "Kỳ thi này bạn đang chuẩn bị theo cách nào? Comment cho Cú biết nhé!"
+    }
+  ],
+  "caption": "Học dồn một đêm trước kỳ thi: vì sao nhiều người vẫn làm vậy, và cách thử nhẹ nhàng hơn.",
+  "hashtags": [
+    "#shorts",
+    "#hoctap",
+    "#ontHi",
+    "#meohoctap",
+    "#sinhvien"
+  ],
+  "publishing": {
+    "titles": [
+      "Học dồn một đêm có hiệu quả không?",
+      "Trước kỳ thi, thử học rải đều thay vì nhồi một đêm",
+      "Vì sao học khuya chưa chắc giúp nhớ lâu hơn?"
+    ],
+    "description": "Học dồn một đêm trước kỳ thi: vì sao nhiều người vẫn làm vậy, và cách thử nhẹ nhàng hơn.",
+    "hashtags": [
+      "#shorts",
+      "#hoctap",
+      "#meohoctap",
+      "#sinhvien",
+      "#kynang"
+    ]
+  }
+}

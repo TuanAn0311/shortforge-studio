@@ -5,18 +5,28 @@ Draft is the default. Publishing requires --publish or --schedule.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import os
 import sys
 import time
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 import requests
 
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env", override=False)
 GRAPH_VERSION = "v27.0"
+CREDENTIALS_FILE = ROOT / ".env"
+
+
+def facebook_credentials() -> tuple[str, str]:
+    """Read saved credentials on demand, so a running Studio sees .env changes."""
+    values = dotenv_values(CREDENTIALS_FILE, interpolate=False) if CREDENTIALS_FILE.is_file() else {}
+    def value(name):
+        return str(values[name] or "").strip() if name in values else os.getenv(name, "").strip()
+    return value("FB_PAGE_ID"), value("FB_PAGE_TOKEN")
 
 
 class FacebookPermanentError(RuntimeError):
@@ -27,8 +37,23 @@ class FacebookUncertainError(RuntimeError):
     pass
 
 
+def upload_thumbnail(video: Path) -> Path:
+    """Use the same intro frame as Studio, at upload resolution."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from dataclasses import replace
+    from core.config import load_settings
+    from media.thumbnails import thumbnail
+    settings = replace(load_settings(), output_dir=str(video.resolve().parent))
+    try:
+        return thumbnail(video.name, settings, width=1080)
+    except Exception:
+        raise RuntimeError("Không trích được ảnh cuối intro. Kiểm tra FFmpeg và video, rồi thử lại; video chưa được gửi.") from None
+
+
 def upload_video(video: Path, description: str, *, page_id: str, token: str,
-                 publish_at: int | None = None, publish: bool = False) -> dict:
+                 publish_at: int | None = None, publish: bool = False,
+                 thumbnail_path: Path | None = None) -> dict:
     if not video.is_file() or video.stat().st_size == 0:
         raise ValueError(f"Không tìm thấy video hợp lệ: {video}")
     if not page_id.isdecimal() or not token.strip():
@@ -37,6 +62,9 @@ def upload_video(video: Path, description: str, *, page_id: str, token: str,
         raise ValueError("Chọn --publish hoặc --schedule, không dùng cả hai")
     if publish_at is not None and not 600 <= publish_at - time.time() <= 180 * 86400:
         raise ValueError("Lịch đăng phải cách hiện tại từ 10 phút đến 6 tháng")
+    cover = Path(thumbnail_path) if thumbnail_path is not None else upload_thumbnail(video)
+    if not cover.is_file() or not cover.stat().st_size:
+        raise ValueError("Không tạo được thumbnail; dừng gửi để tránh đăng video thiếu ảnh bìa.")
 
     data = {"description": description, "published": "true" if publish else "false"}
     if publish_at is None and not publish:
@@ -45,11 +73,15 @@ def upload_video(video: Path, description: str, *, page_id: str, token: str,
         data.update(unpublished_content_type="SCHEDULED",
                     scheduled_publish_time=str(publish_at))
 
-    url = f"https://graph.facebook.com/{GRAPH_VERSION}/{page_id}/videos"
+    url = f"https://graph-video.facebook.com/{GRAPH_VERSION}/{page_id}/videos"
     for attempt in range(3):
         try:
-            with video.open("rb") as source:
-                response = requests.post(url, data=data, files={"source": (video.name, source, "video/mp4")},
+            with ExitStack() as stack:
+                source = stack.enter_context(video.open("rb"))
+                image = stack.enter_context(cover.open("rb"))
+                mime = "image/png" if cover.suffix.lower() == ".png" else "image/jpeg"
+                response = requests.post(url, data=data, files={"source": (video.name, source, "video/mp4"),
+                                                               "thumb": (cover.name, image, mime)},
                                          headers={"Authorization": f"Bearer {token}"}, timeout=(20, 900))
             break
         except requests.ConnectTimeout:
@@ -79,6 +111,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Tải video ShortForge lên Facebook Page (mặc định: bản nháp)")
     parser.add_argument("video", type=Path, help="Đường dẫn file .mp4 trong output/")
     parser.add_argument("--caption", type=Path, help="File caption; mặc định là file .txt cùng tên video")
+    parser.add_argument("--thumbnail", type=Path, help="Ảnh bìa tùy chọn; mặc định lấy khung cuối intro")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--publish", action="store_true", help="Đăng công khai ngay")
     mode.add_argument("--schedule", type=int, metavar="UNIX_SECONDS", help="Đặt lịch bằng Unix timestamp")
@@ -87,10 +120,10 @@ def main() -> int:
     if not caption_path.is_file():
         parser.error(f"Không tìm thấy caption: {caption_path}")
     try:
+        page_id, token = facebook_credentials()
         result = upload_video(args.video, caption_path.read_text(encoding="utf-8").strip(),
-                              page_id=os.getenv("FB_PAGE_ID", "").strip(),
-                              token=os.getenv("FB_PAGE_TOKEN", "").strip(),
-                              publish_at=args.schedule, publish=args.publish)
+                              page_id=page_id, token=token,
+                              publish_at=args.schedule, publish=args.publish, thumbnail_path=args.thumbnail)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 1

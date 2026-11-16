@@ -136,7 +136,7 @@ def build(items: list[dict]) -> int:
         known.add(path)
         added += 1
     now = datetime.now(TZ)
-    used = {item["publish_at"] for item in items if item.get("publish_at")}
+    used = {item["publish_at"] for item in items if item.get("publish_at") and item.get("status") not in ("skipped", "remote_missing", "published")}
     unslotted = [item for item in items if item["status"] == "pending" and
                  (not item.get("publish_at") or datetime.fromisoformat(item["publish_at"]) < now + MIN_LEAD)]
     for item in unslotted:

@@ -44,6 +44,16 @@ async def status(request):
     return JSONResponse(posting.status())
 
 
+async def sync(request):
+    from core.facebook_sync import sync as sync_facebook
+    try:
+        return JSONResponse(await asyncio.to_thread(sync_facebook))
+    except posting.PostingError as exc:
+        return error(exc)
+    except OSError:
+        return storage_error()
+
+
 async def preview(request):
     try:
         body = await request.json()
@@ -160,6 +170,7 @@ async def source_caption(request):
 routes = [
     Route("/api/posts/sources", sources),
     Route("/api/posts/status", status),
+    Route("/api/posts/sync", sync, methods=["POST"]),
     Route("/api/posts/preview", preview, methods=["POST"]),
     Route("/api/posts/schedule", schedule, methods=["POST"]),
     Route("/api/posts/submit", submit, methods=["POST"]),

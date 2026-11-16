@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 
 def publishing_metadata(cfg: dict, brief: dict | None = None) -> dict:
+    from media.speech_text import visible_text
     brief = brief or {}
     raw = cfg.get("publishing") or {}
     if not isinstance(raw, dict):
@@ -26,9 +27,9 @@ def publishing_metadata(cfg: dict, brief: dict | None = None) -> dict:
     if not isinstance(tags, list):
         tags = str(tags).split()
     hashtags = list(dict.fromkeys("#" + "".join(str(tag).lstrip("#").split()) for tag in tags if str(tag).strip().lstrip("#")))[:20]
-    return {"titles": titles[:3],
-            "description": str(raw.get("description") or cfg.get("caption") or brief.get("caption") or title),
-            "hashtags": hashtags}
+    return {"titles": [visible_text(text) for text in titles[:3]],
+            "description": visible_text(raw.get("description") or cfg.get("caption") or brief.get("caption") or title),
+            "hashtags": [visible_text(tag) for tag in hashtags if visible_text(tag).strip("#")]}
 
 
 def write_metadata(job: Path, cfg: dict, brief: dict | None = None) -> dict:

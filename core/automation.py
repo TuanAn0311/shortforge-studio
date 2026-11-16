@@ -104,7 +104,7 @@ def next_slot(settings: Settings, now: datetime | None = None) -> str:
     with posting.q.queue_lock():
         items = posting.q.load_queue()
     occupied = [datetime.fromisoformat(x["publish_at"]) for x in items
-                if x.get("publish_at") and x.get("status") != "skipped"]
+                if x.get("publish_at") and posting.occupies_slot(x)]
     for offset in range(30):
         day = (now + timedelta(days=offset)).date()
         daily = [dt for dt in occupied if dt.date() == day]

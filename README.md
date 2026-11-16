@@ -1,5 +1,7 @@
 # ShortForge Studio (Automation Video AI Draw)
 
+Chạy `python run_ui.py` để bật tự nạp lại: sửa Python trong `core/`, `media/`, `ai/`, `web/` sẽ khởi động lại server; sửa HTML/CSS/JS sẽ cập nhật trang và giữ tab đang mở. Khi đang nhập nội dung, trang hiện nút tải bản mới để tránh mất dữ liệu. Dùng `python run_ui.py --no-reload` khi chạy render/upload dài, vì khởi động lại server có thể ngắt tác vụ đang chạy. Sau khi bật tính năng này lần đầu, cần chạy lại Studio một lần.
+
 Studio hỗ trợ **preview cảnh, timeline kéo thả, nhiều mascot, chuyển cảnh, phụ đề nảy theo từ, metadata A/B, đồng bộ thư mục/webhook, GPU encoding và vẽ frame nhiều tiến trình**. Xem [hướng dẫn các tính năng Studio](docs/04-nang-cap-studio.md) để sử dụng và cấu hình.
 
 Hệ thống tự động tạo video ngắn dọc **9:16 (`1080x1920`, `30 fps`)** với đồ họa Pillow, ghép âm thanh/hiệu ứng bằng FFmpeg, tạo giọng đọc tiếng Việt bằng Edge-TTS, hỗ trợ biên kịch bằng AI (**Anthropic** hoặc **OpenAI-compatible**) hoặc soạn kịch bản thủ công trực tiếp trên Web Studio.

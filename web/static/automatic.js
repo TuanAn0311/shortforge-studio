@@ -57,7 +57,7 @@ function renderAutoJobs() {
         ? `<button class="btn secondary small" data-auto-script="${autoEsc(j.slug)}">Xem kịch bản</button>`
         : j.script !== "rejected" && j.publish !== "scheduled"
           ? `<button class="btn secondary small" data-auto-resume="${autoEsc(j.slug)}">${j.error ? "Thử lại" : "Tiếp tục"}</button>` : "";
-      return `<article class="auto-job"><h3>${autoEsc(j.idea)}</h3>
+      return `<article class="auto-job" data-list-id="${autoEsc(j.slug)}" data-list-status="${autoEsc(j.error ? 'failed' : j.script === 'needs_review' ? 'needs_review' : j.render)}"><h3>${autoEsc(j.idea)}</h3>
         <div class="auto-badges">${statuses.map(([name,value])=>`<span class="pill ${["approved","done","scheduled"].includes(value)?"ok":["failed","needs_review"].includes(value)?"warn":"muted"}">${autoEsc(name)}: ${autoEsc(autoStateLabels[value] || value)}</span>`).join("")}</div>
         <div class="auto-progress" aria-label="Tiến trình 3 giai đoạn">${progress.map(on=>`<span class="${on?"done":""}"></span>`).join("")}</div>
         <p class="small muted">${autoEsc(j.message || j.stage)} · ${Number(j.progress||0)}%</p>

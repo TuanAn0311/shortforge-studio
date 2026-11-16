@@ -7,6 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from media.speech_text import visible_words
+
 
 def main():
     manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -36,7 +39,7 @@ def main():
                             words.append({"text": word.word.strip(), "start": word.start,
                                           "dur": max(0.01, word.end-word.start)})
             os.replace(final_temp, path)
-            Path(item["words_path"]).write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+            Path(item["words_path"]).write_text(json.dumps(visible_words(words), ensure_ascii=False), encoding="utf-8")
         finally:
             temp.unlink(missing_ok=True)
             final_temp.unlink(missing_ok=True)

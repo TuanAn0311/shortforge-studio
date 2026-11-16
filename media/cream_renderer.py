@@ -146,16 +146,17 @@ def _group_lines(wt, max_chars: int = SUB_MAX_CHARS):
 
 
 def build_plan(scenes, pad: float = PAD):
+    from media.speech_text import visible_text, visible_words
     plan, t = [], 0.0
     for i, s in enumerate(scenes):
         d = float(s["duration"])
         speak_end = t + d - pad
-        raw = s.get("_words")
+        raw = visible_words(s.get("_words") or [])
         if raw:
             wt = [(str(w["text"]), t + float(w["start"]), t + float(w["start"]) + float(w["dur"]))
                   for w in raw]
         else:
-            wt = _even_timings(str(s["voice_text"]).split(), t, speak_end)
+            wt = _even_timings(visible_text(s["voice_text"]).split(), t, speak_end)
         plan.append({
             "index": i,
             "start": t,

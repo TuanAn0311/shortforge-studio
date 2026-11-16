@@ -33,7 +33,7 @@ def main() -> None:
 
     if args.ui:
         import run_ui
-        run_ui.main()
+        run_ui.main([])
         return
 
     if args.file:

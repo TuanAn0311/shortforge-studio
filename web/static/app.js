@@ -303,7 +303,7 @@ function renderJobsList() {
   }
   $("jobsList").innerHTML = filtered
     .map((j) => `
-      <div class="job-item ${j.slug === state.activeSlug ? "active" : ""}" data-slug="${j.slug}">
+      <div class="job-item ${j.slug === state.activeSlug ? "active" : ""}" data-slug="${j.slug}" data-list-status="${escapeHtml(j.status)}">
         <div class="job-item-title">${escapeHtml(j.idea)}</div>
         <div class="job-item-meta">
           <span>${j.scene_count ? `${j.scene_count} cảnh` : j.slug.slice(0, 15)}</span>
@@ -872,7 +872,7 @@ async function loadMusic() {
   if (!$("musicList")) return;
   $("musicList").innerHTML = state.music.length
     ? state.music.map((m) => `
-      <div class="asset-item">
+      <div class="asset-item" data-list-id="${escapeHtml(m.filename)}" data-list-status="${escapeHtml(m.filename.split('.').pop().toLowerCase())}">
         <div>
           <div><b>${escapeHtml(m.filename)}</b></div>
           <div class="small muted">${fmtSize(m.size)}</div>
@@ -912,7 +912,7 @@ $("musicUploadInput").addEventListener("change", async (e) => {
 async function loadSfx() {
   const data = await api("/api/sfx");
   $("sfxList").innerHTML = (data.sfx || []).map((x) => `
-    <div class="asset-item">
+    <div class="asset-item" data-list-id="${escapeHtml(x.filename)}" data-list-status="wav">
       <div><b>${escapeHtml(x.filename)}</b> <span class="small muted">(${fmtSize(x.size)})</span></div>
       <audio controls src="/api/sfx/${encodeURIComponent(x.filename)}?t=${Date.now()}"></audio>
     </div>

@@ -3,16 +3,21 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time as clock_time
 from functools import lru_cache
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from scripts import schedule as q
-from scripts.facebook_upload import FacebookPermanentError
+from scripts.facebook_upload import FacebookPermanentError, FacebookUncertainError, facebook_credentials
 
 TZ = q.TZ
 MIN_LEAD = q.MIN_LEAD
 HORIZON = q.SUBMIT_HORIZON
+
+
+def occupies_slot(item: dict) -> bool:
+    return item.get("status") in ("pending", "scheduled", "submitting", "needs_review", "failed")
 
 
 class PostingError(ValueError):
@@ -84,7 +89,8 @@ def sources() -> list[dict]:
 
 
 def status() -> dict:
-    return {"configured": bool(os.getenv("FB_PAGE_ID", "").strip() and os.getenv("FB_PAGE_TOKEN", "").strip()),
+    page_id, token = facebook_credentials()
+    return {"configured": bool(page_id and token),
             "min_lead_min": 15, "horizon_days": 30, "timezone": "Asia/Ho_Chi_Minh"}
 
 
@@ -99,7 +105,7 @@ def preview(videos: list[str], start_date: str, slots: list[str], skip_weekends:
     if not parsed_slots or len(parsed_slots) > 12:
         raise PostingError("invalid_rule", "Chọn từ 1 đến 12 khung giờ mỗi ngày.")
     with q.queue_lock():
-        used = {item.get("publish_at") for item in _items() if item.get("status") != "skipped"}
+        used = {item.get("publish_at") for item in _items() if occupies_slot(item)}
     rows = []
     for filename in videos:
         output_video(filename)
@@ -130,7 +136,7 @@ def schedule(videos: list[str], times: list[str]) -> dict:
     with q.queue_lock():
         items = _items()
         existing = {Path(item["video"]).name for item in items if item.get("status") != "skipped"}
-        used = {item.get("publish_at") for item in items if item.get("status") != "skipped"}
+        used = {item.get("publish_at") for item in items if occupies_slot(item)}
         errors, valid = [], []
         for i, (filename, when) in enumerate(zip(videos, times)):
             try:
@@ -168,11 +174,17 @@ def change(idx: int, action: str, publish_at: str | None = None) -> dict:
             raise PostingError("not_found", "Không tìm thấy bài trong hàng đợi.")
         item = items[idx]
         state = item["status"]
-        if action == "reschedule":
+        if action == "hide":
+            if state == "submitting":
+                raise PostingError("invalid_state", "Video đang gửi. Hãy đợi gửi xong trước khi xóa khỏi danh sách.")
+            item["hidden"] = True
+            if state in ("pending", "failed"):
+                item["status"] = "skipped"
+        elif action == "reschedule":
             if state not in ("pending", "failed"):
                 raise PostingError("invalid_state", "Chỉ sửa giờ cho bài đang chờ hoặc bị lỗi.")
             dt = parse_time(publish_at)
-            if any(i != idx and other.get("publish_at") == dt.isoformat() and other["status"] != "skipped"
+            if any(i != idx and other.get("publish_at") == dt.isoformat() and occupies_slot(other)
                    for i, other in enumerate(items)):
                 raise PostingError("duplicate_time", "Khung giờ đã có video.")
             item.update(publish_at=dt.isoformat(), status="pending", error=None)
@@ -189,7 +201,7 @@ def change(idx: int, action: str, publish_at: str | None = None) -> dict:
             if state != "skipped":
                 raise PostingError("invalid_state", "Chỉ khôi phục bài đã bỏ qua.")
             parse_time(item["publish_at"])
-            if any(i != idx and other.get("publish_at") == item["publish_at"] and other["status"] != "skipped"
+            if any(i != idx and other.get("publish_at") == item["publish_at"] and occupies_slot(other)
                    for i, other in enumerate(items)):
                 raise PostingError("duplicate_time", "Khung giờ đã có video.")
             item["status"] = "pending"
@@ -213,14 +225,16 @@ def submit(dry_run: bool) -> list[dict]:
 
 def _send_claimed(idx: int, item: dict, *, publish: bool = False) -> dict:
     """Network work happens outside the queue lock; submitting claims prevent duplicates."""
+    started = clock_time.monotonic()
     try:
         path = output_video(Path(item["video"]).name)
         caption = path.with_suffix(".txt").read_text(encoding="utf-8").strip()
         affiliate = os.getenv("FB_AFFILIATE_LINE", "").strip()
         if affiliate and affiliate not in caption:
             caption = affiliate + "\n\n" + caption
-        response = q.upload_video(path, caption, page_id=os.environ["FB_PAGE_ID"],
-                                  token=os.environ["FB_PAGE_TOKEN"], publish=publish,
+        page_id, token = facebook_credentials()
+        response = q.upload_video(path, caption, page_id=page_id,
+                                  token=token, publish=publish,
                                   publish_at=None if publish else int(datetime.fromisoformat(item["publish_at"]).timestamp()))
         video_id = response.get("id") or response.get("video_id")
         if not video_id:
@@ -228,10 +242,14 @@ def _send_claimed(idx: int, item: dict, *, publish: bool = False) -> dict:
         update = dict(status="published" if publish else "scheduled", fb_video_id=video_id, error=None)
     except FacebookPermanentError as exc:
         update = dict(status="failed", error=str(exc)[:180])
+    except FacebookUncertainError as exc:
+        update = dict(status="needs_review", error=str(exc)[:240])
     except Exception as exc:
         update = dict(status="needs_review", error=type(exc).__name__)
     with q.queue_lock():
         items = _items()
+        update.update(upload_elapsed_sec=round(clock_time.monotonic() - started, 1),
+                      upload_finished_at=datetime.now(TZ).isoformat())
         items[idx].update(update)
         q.save_queue(items)
         return dict(items[idx], video=Path(items[idx]["video"]).name)
@@ -249,7 +267,8 @@ def publish_now(filename: str) -> dict:
             raise PostingError("duplicate_video", "Video đã có trong hàng đợi.")
         item = {"video": str(path), "caption_file": str(path.with_suffix(".txt")),
                 "publish_at": datetime.now(TZ).isoformat(), "status": "submitting",
-                "attempts": 1, "fb_video_id": None, "error": None}
+                "attempts": 1, "fb_video_id": None, "error": None,
+                "upload_started_at": datetime.now(TZ).isoformat()}
         idx = len(items)
         items.append(item)
         q.save_queue(items)
@@ -270,6 +289,7 @@ def submit_one(idx: int) -> dict:
         parse_time(item["publish_at"])
         output_video(Path(item["video"]).name)
         item.update(status="submitting", attempts=item.get("attempts", 0) + 1, error=None)
+        item["upload_started_at"] = datetime.now(TZ).isoformat()
         q.save_queue(items)
         claimed = dict(item)
     return _send_claimed(idx, claimed)

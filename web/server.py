@@ -45,6 +45,7 @@ from media.mascots import list_mascots
 from web.posting_routes import routes as posting_routes
 from web.auto_routes import routes as auto_routes
 from web.asyncio_compat import lifespan
+from web.live_reload import api_revision, LiveAssetCache
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -712,7 +713,6 @@ async def api_delete_music(request):
 
 async def api_list_sfx(request):
     s = load_settings()
-    audio.ensure_sfx(s, overwrite=False)
     items = []
     for p in sorted(s.sfx_path.glob("*.wav")):
         items.append({"filename": p.name, "size": p.stat().st_size})
@@ -731,6 +731,17 @@ async def api_get_sfx(request):
         return _err(str(e), 404)
 
 
+async def api_delete_sfx(request):
+    try:
+        path = safe_child(load_settings().sfx_path, request.path_params["filename"])
+        if path.suffix.lower() != ".wav" or not path.is_file():
+            return _err("Không tìm thấy SFX.", 404)
+        path.unlink()
+        return JSONResponse({"ok": True})
+    except (ValueError, OSError):
+        return _err("Không xóa được SFX. Hãy dừng phát âm thanh rồi thử lại.", 400)
+
+
 async def api_regen_sfx(request):
     s = load_settings()
     audio.ensure_sfx(s, overwrite=True)
@@ -738,6 +749,7 @@ async def api_regen_sfx(request):
 
 
 routes = [
+    Route("/api/dev/revision", api_revision),
     *posting_routes,
     *auto_routes,
     Route("/", index),
@@ -773,7 +785,9 @@ routes = [
     Route("/api/sfx", api_list_sfx, methods=["GET"]),
     Route("/api/sfx/regenerate", api_regen_sfx, methods=["POST"]),
     Route("/api/sfx/{filename}", api_get_sfx, methods=["GET"]),
+    Route("/api/sfx/{filename}", api_delete_sfx, methods=["DELETE"]),
     Mount("/static", app=StaticFiles(directory=str(STATIC_DIR)), name="static"),
 ]
 
 app = Starlette(debug=False, routes=routes, lifespan=lifespan)
+app.add_middleware(LiveAssetCache)

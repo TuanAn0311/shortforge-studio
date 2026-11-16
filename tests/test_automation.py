@@ -13,6 +13,9 @@ from scripts.facebook_upload import FacebookPermanentError, FacebookUncertainErr
 def env(tmp_path, monkeypatch):
     jobs, out, queue = (tmp_path / n for n in ("jobs", "output", "queue"))
     jobs.mkdir(); out.mkdir(); queue.mkdir()
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(b"test-cover")
+    monkeypatch.setattr("scripts.facebook_upload.upload_thumbnail", lambda video: cover)
     monkeypatch.setattr(posting.q, "OUT_DIR", out)
     monkeypatch.setattr(posting.q, "QUEUE", queue / "posts.json")
     monkeypatch.setattr(posting.q, "LOCK", queue / "posts.lock")

@@ -388,11 +388,12 @@ def step_render_video(
 
 
 def write_caption(job: str | Path, cfg: dict[str, Any], brief: dict[str, Any]) -> None:
+    from media.speech_text import visible_text
     from core.publishing import write_metadata
     write_metadata(Path(job), cfg, brief)
     caption = cfg.get("caption") or brief.get("caption", "")
     tags = " ".join(cfg.get("hashtags") or brief.get("hashtags", []))
-    (Path(job) / "caption.txt").write_text(f"{caption}\n\n{tags}\n", encoding="utf-8")
+    (Path(job) / "caption.txt").write_text(f"{visible_text(caption)}\n\n{visible_text(tags)}\n", encoding="utf-8")
 
 
 def run_idea(
