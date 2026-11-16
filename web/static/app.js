@@ -32,9 +32,16 @@ const $ = (id) => document.getElementById(id);
 function toast(msg, type = "ok") {
   const el = document.createElement("div");
   el.className = `toast ${type}`;
-  el.textContent = msg;
+  el.setAttribute("role", type === "err" ? "alert" : "status");
+  const message = document.createElement("span"); message.textContent = msg;
+  const close = document.createElement("button"); close.type = "button";
+  close.className = "toast-close"; close.textContent = "×"; close.setAttribute("aria-label", "Đóng thông báo");
+  close.onclick = () => el.remove(); el.append(message, close);
   $("toastContainer").appendChild(el);
-  setTimeout(() => el.remove(), 3500);
+  let timer;
+  const start = () => { clearTimeout(timer); timer = setTimeout(() => el.remove(), type === "err" ? 12000 : 5000); };
+  el.onmouseenter = el.onfocusin = () => clearTimeout(timer);
+  el.onmouseleave = el.onfocusout = start; start();
 }
 
 async function api(url, opts = {}) {
@@ -84,7 +91,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     if (tab === "posting") loadPosting();
     if (tab === "automatic") loadAutomatic();
     if (tab === "audio") { loadMusic(); loadSfx(); }
-    if (tab === "settings") loadSettings();
+    if (tab === "settings" && !state.settings) loadSettings();
   });
 });
 
@@ -760,7 +767,7 @@ $("btnRunScript").addEventListener("click", () => triggerStage("script", true));
 $("btnRunRender").addEventListener("click", () => triggerStage("render", true));
 
 $("btnDeleteJob").addEventListener("click", async () => {
-  if (!state.activeSlug || !confirm(`Xóa job "${state.activeSlug}"?`)) return;
+  if (!state.activeSlug || !await studioConfirm("Xóa job", `Xóa job "${state.activeSlug}" và file trung gian. Video đã xuất vẫn được giữ.`, "Xóa job")) return;
   try {
     await api(`/api/jobs/${encodeURIComponent(state.activeSlug)}`, { method: "DELETE" });
     state.activeSlug = null;
@@ -857,7 +864,7 @@ async function loadOutputs() {
   document.querySelectorAll("[data-del-output]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const f = btn.dataset.delOutput;
-      if (!confirm(`Xóa file ${f}?`)) return;
+      if (!await studioConfirm("Xóa video", `Xóa ${f} và caption trên máy. Bài trên Facebook vẫn được giữ.`, "Xóa video")) return;
       await api(`/api/outputs/${encodeURIComponent(f)}`, { method: "DELETE" });
       loadOutputs();
       toast("Đã xóa file output");
@@ -886,6 +893,7 @@ async function loadMusic() {
   document.querySelectorAll("[data-del-music]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const f = btn.dataset.delMusic;
+      if (!await studioConfirm("Xóa nhạc", `Xóa file nhạc ${f} khỏi thư viện trên máy.`, "Xóa nhạc")) return;
       await api(`/api/music/${encodeURIComponent(f)}`, { method: "DELETE" });
       await loadMusic();
       toast("Đã xóa nhạc nền");

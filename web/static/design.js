@@ -42,4 +42,12 @@
     });
   });
   sync();
+  document.addEventListener('keydown', event => {
+    const item = event.target.closest('.job-item');
+    if (item && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); item.click(); }
+  });
+  const jobs = document.getElementById('jobsList');
+  const markJobs = () => jobs?.querySelectorAll('.job-item').forEach(item => { item.tabIndex = 0; item.setAttribute('role', 'button'); });
+  if (jobs) new MutationObserver(markJobs).observe(jobs, {childList:true});
+  markJobs();
 })();

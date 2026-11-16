@@ -1,4 +1,5 @@
 /* Shared filtering and explicit deletion for local lists. */
+const pageSizes={jobsList:10,outputsGrid:6,musicList:10,sfxList:10,autoJobs:8,postQueue:8,postSources:8};
 (() => {
   const labels = {all:"Tất cả",done:"Hoàn tất",running:"Đang chạy",draft:"Bản nháp",error:"Lỗi",failed:"Lỗi",
     pending:"Chờ",rendering:"Đang render",needs_review:"Chờ duyệt",scheduled:"Đã lên lịch",published:"Đã đăng",
@@ -34,7 +35,14 @@
     list.before(toolbar);
     const search=toolbar.querySelector("input"),filter=toolbar.querySelector("select"),summary=toolbar.querySelector("span"),del=toolbar.querySelector("[data-delete]");
     const selected=new Set();let updating=false;
+    let page=1,pageSize=pageSizes[id]||10;
     const rows=()=>[...list.querySelectorAll(selector)];
+    const pager=document.createElement("nav");pager.className="list-pagination";pager.setAttribute("aria-label","Phân trang danh sách");
+    pager.innerHTML='<span class="list-page-summary" aria-live="polite"></span><div class="list-page-controls"><label>Số mục <select aria-label="Số mục mỗi trang"><option>6</option><option>8</option><option>10</option><option>20</option><option>50</option></select></label><button class="btn secondary small" data-prev>← Trước</button><button class="btn secondary small" data-next>Tiếp →</button></div>';
+    list.after(pager);
+    const pageSizeInput=pager.querySelector("select");
+    const pageSummary=pager.querySelector(".list-page-summary"),prev=pager.querySelector("[data-prev]"),next=pager.querySelector("[data-next]");
+    pageSizeInput.value=String(pageSize);
     function status(el){return el.dataset.listStatus || (id==="outputsGrid"?(el.querySelector("video")?"video":"all"):"all");}
     function update(){
       if(updating)return;updating=true;
@@ -48,7 +56,7 @@
           filter.replaceChildren(new Option("Tất cả","all"),...values.map(v=>new Option(labels[v]||v.toUpperCase(),v)));
           filter.value=values.includes(old)?old:"all";filter.dataset.values=values.join("|");
         }
-        let visible=0;
+        const matching=[];
         for(const el of items){
           const key=getId(el);if(key==null)continue;
           let box=el.querySelector(".list-check");
@@ -62,13 +70,22 @@
           }
           box.checked=selected.has(key);
           const match=el.textContent.toLocaleLowerCase("vi").includes(search.value.toLocaleLowerCase("vi"))&&(filter.value==="all"||status(el)===filter.value);
-          el.classList.toggle("list-filtered-out",!match);if(match)visible++;
+          el.classList.toggle("list-filtered-out",!match);el.classList.remove("list-page-hidden");if(match)matching.push(el);
         }
-        summary.textContent=`${visible}/${items.length} mục · chọn ${selected.size}`;
+        const pages=Math.max(1,Math.ceil(matching.length/pageSize));page=Math.min(page,pages);
+        const start=(page-1)*pageSize,end=Math.min(start+pageSize,matching.length);
+        matching.forEach((el,index)=>el.classList.toggle("list-page-hidden",index<start||index>=end));
+        summary.textContent=`${matching.length}/${items.length} mục · chọn ${selected.size}`;
+        pageSummary.textContent=matching.length?`Trang ${page}/${pages} · ${start+1}–${end} trong ${matching.length} mục`:`0 mục phù hợp`;
+        pager.hidden=matching.length<=pageSize;
+        prev.disabled=page<=1;next.disabled=page>=pages;
         del.disabled=!selected.size;del.textContent=`Xóa đã chọn${selected.size?" ("+selected.size+")":""}`;
       }finally{updating=false;}
     }
-    search.oninput=update;filter.onchange=update;
+    search.oninput=()=>{page=1;update();};filter.onchange=()=>{page=1;update();};
+    pageSizeInput.onchange=()=>{pageSize=Number(pageSizeInput.value)||10;page=1;update();};
+    prev.onclick=()=>{if(page>1){page--;update();list.scrollIntoView({behavior:"smooth",block:"start"});}};
+    next.onclick=()=>{page++;update();list.scrollIntoView({behavior:"smooth",block:"start"});};
     toolbar.querySelector("[data-all]").onclick=()=>{rows().filter(el=>!el.classList.contains("list-filtered-out")).forEach(el=>selected.add(getId(el)));if(id==="postSources"){posting.selected=new Set(selected);renderPostPlanner();}update();};
     toolbar.querySelector("[data-clear]").onclick=()=>{selected.clear();if(id==="postSources"){posting.selected.clear();renderPostPlanner();}update();};
     del.onclick=()=>{
