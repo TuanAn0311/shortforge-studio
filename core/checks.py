@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 import math
+import re
 
 from core.config import Settings, load_settings
 from media.speech_text import visible_text, unsupported_cues, TAG
@@ -88,6 +89,73 @@ def check_tags(scenes) -> list[str]:
     return errors
 
 
+def quality_problems(cfg: dict[str, Any], settings: Settings | None = None) -> list[str]:
+    """Deterministic editorial warnings; never mutates a draft or verifies factual claims."""
+    s = settings or Settings()
+    if not isinstance(cfg, dict) or not isinstance(cfg.get('scenes'), list):
+        return []
+    scenes = [scene for scene in cfg['scenes'] if isinstance(scene, dict)]
+    if not scenes:
+        return []
+    warnings = []
+    layouts = [scene.get('layout') for scene in scenes]
+    mode = cfg.get('render_mode') or ('cream' if any(layouts) else s.render_mode)
+    if layouts[0] in ('bignum', 'bars'):
+        warnings.append('Cảnh 1 mở bằng số liệu; nên dùng tình huống cụ thể hoặc câu hỏi.')
+    if mode == 'cream':
+        memorable = [scene for scene in scenes if scene.get('layout') in ('quote','highlight')]
+        if len(memorable) != 1:
+            warnings.append('Cần đúng một cảnh quote hoặc highlight làm câu nhớ được.')
+        for scene in memorable:
+            line = str(scene.get('quote' if scene.get('layout') == 'quote' else 'text') or '').strip()
+            if not line or len(line.split()) > 12:
+                warnings.append('Câu nhớ được cần ngắn gọn, không quá 12 từ.')
+            if line and line not in visible_text(scene.get('voice_text', '')):
+                warnings.append('Câu nhớ được phải nằm nguyên văn trong voice_text của cảnh đó.')
+    last = visible_text(scenes[-1].get('voice_text', '')).casefold()
+    cues = ('tối nay','sáng mai','hôm nay','trước khi ngủ','trong 24 giờ','thử','ghi','chọn')
+    if not any(re.search(r'(?<!\w)' + re.escape(cue) + r'(?!\w)', last) for cue in cues):
+        warnings.append('Cảnh cuối cần việc làm cụ thể hoặc mốc thời gian trong 24 giờ.')
+    previous, streak = None, 0
+    for scene in scenes:
+        pose = scene.get('mascot_pose')
+        streak = streak + 1 if pose and pose == previous else 1
+        previous = pose
+        if pose and streak == 4:
+            warnings.append('Có hơn 3 cảnh liên tiếp dùng cùng mascot_pose; nên đổi nhịp cảm xúc.')
+    tagged = any(TAG.search(str(scene.get('voice_text',''))) for scene in scenes)
+    if tagged and (s.tts_engine != 'vieneu' or mode not in ('cream','visual')):
+        warnings.append('Thẻ cảm xúc chỉ hỗ trợ VieNeu ở cream/visual; sẽ gỡ thẻ khi tạo giọng.')
+    for index, scene in enumerate(scenes, 1):
+        if scene.get('layout') in ('bignum','bars','progress'):
+            caption = (str(cfg.get('caption','')) + ' ' + str(scene.get('caption',''))).casefold()
+            if not any(word in caption for word in ('số liệu','gợi ý')):
+                warnings.append(f'Cảnh {index}: số liệu cần chú thích nguồn hoặc nêu rõ là gợi ý.')
+    spoken = ' '.join(visible_text(scene.get('voice_text','')) for scene in scenes)
+    # Include all script fields so a sensitive claim on a card is not overlooked.
+    import json
+    whole = json.dumps({key: value for key, value in cfg.items()
+                       if key not in ('quality_warnings','needs_review')}, ensure_ascii=False).casefold()
+    sensitive = ('trầm cảm','lo âu kéo dài','nợ','vay','đầu tư','thuốc','liều')
+    if any(re.search(r'(?<!\w)' + re.escape(word) + r'(?!\w)', whole) for word in sensitive):
+        safe_card = any(scene.get('layout') == 'card' and isinstance(scene.get('card'),dict)
+                        and any(term in str(scene['card'].get('footer','')).casefold()
+                                for term in ('an toàn','chuyên gia','người tin cậy')) for scene in scenes)
+        if mode == 'cream' and not safe_card:
+            warnings.append('Chủ đề nhạy cảm cần card có footer gợi ý an toàn, chuyên gia hoặc người tin cậy.')
+        elif mode != 'cream' and not any(term in spoken.casefold() for term in ('chuyên gia','người tin cậy')):
+            warnings.append('Chủ đề nhạy cảm cần lời gợi ý tìm chuyên gia hoặc người tin cậy.')
+    try:
+        duration = estimate_seconds(cfg, s)
+        if duration > 60:
+            warnings.append(f'Thời lượng ước tính {duration:.1f}s vượt 60 giây.')
+        elif duration < 30:
+            warnings.append(f'Thời lượng ước tính {duration:.1f}s dưới 30 giây.')
+    except (TypeError,ValueError,AttributeError):
+        pass  # Technical validation owns malformed fields.
+    return list(dict.fromkeys(warnings))
+
+
 def validate_script(
     cfg: dict[str, Any],
     settings: Settings | None = None,
@@ -99,6 +167,8 @@ def validate_script(
     s = settings or load_settings()
     if not isinstance(cfg, dict):
         return ["kịch bản phải là JSON object"]
+    if "render_mode" in cfg and not isinstance(cfg["render_mode"], str):
+        return ["render_mode phải là chuỗi"]
     mode = _mode(cfg, s)
     cfg["render_mode"] = mode
     errs: list[str] = []
@@ -131,11 +201,17 @@ def validate_script(
     elif strict_scene_count and not 4 <= len(scenes) <= 10:
         errs.append(f"số cảnh là {len(scenes)}, cần từ 4 đến 10")
 
-    errs.extend(check_tags(scenes))
+    if s.tts_engine == 'vieneu' and mode in ('cream','visual'):
+        errs.extend(check_tags(scenes))
     shakes = 0
     for i, sc in enumerate(scenes, 1):
         if not isinstance(sc, dict):
             errs.append(f"cảnh {i}: phải là object")
+            continue
+        invalid_fields = [key for key in ("layout", "pose", "face", "zoom", "mascot", "mascot_pose")
+                          if key in sc and not isinstance(sc[key], str)]
+        if invalid_fields:
+            errs.append(f"cảnh {i}: {', '.join(invalid_fields)} phải là chuỗi")
             continue
         if not isinstance(sc.get("visual") or {}, dict):
             errs.append(f"cảnh {i}: visual phải là object")
@@ -232,6 +308,7 @@ def validate_script(
         if not s.min_sec <= total <= s.max_sec:
             errs.append(f"độ dài ước tính {total:.0f} giây, cần từ {s.min_sec} đến {s.max_sec}")
 
+    quality_problems(cfg, s)  # Editorial warnings never become validation errors.
     return errs
 
 
@@ -309,4 +386,5 @@ def script_warnings(cfg: dict[str, Any], settings: Settings | None = None) -> li
         total = estimate_seconds(cfg, s)
         if not s.min_sec <= total <= s.max_sec:
             warns.append(f"Thời lượng ước tính {total:.1f}s (mục tiêu {s.min_sec}–{s.max_sec}s).")
-    return warns
+    warns.extend(quality_problems(cfg, s))
+    return list(dict.fromkeys(warns))

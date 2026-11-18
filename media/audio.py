@@ -4,7 +4,9 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 import os
+from pathlib import Path
 import subprocess
 import threading
 import time
@@ -12,12 +14,13 @@ import time
 import edge_tts
 
 from core.config import Settings, load_settings
+from core.storage import temporary_output, write_json
 from . import make_sfx
 
 
-def run(cmd):
+def run(cmd, *, timeout=1800):
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+                       encoding="utf-8", errors="replace", timeout=timeout)
     if r.returncode != 0:
         raise RuntimeError("ffmpeg lỗi:\n" + r.stderr[-1500:])
     return r
@@ -26,8 +29,11 @@ def run(cmd):
 def probe_duration(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                         "-of", "default=nw=1:nk=1", str(path)],
-                       capture_output=True, text=True, check=True)
-    return float(r.stdout.strip())
+                       capture_output=True, text=True, check=True, timeout=15)
+    duration = float(r.stdout.strip())
+    if not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Thời lượng âm thanh/video không hợp lệ.")
+    return duration
 
 
 async def _tts_with_words(text, voice, rate, mp3_path):
@@ -98,8 +104,7 @@ def _generate_tts_with_words_file(text: str, voice: str, rate: str, path: str) -
 
 
 def _save_words(path: str, words: list) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(words, f, ensure_ascii=False)
+    write_json(path, words)
 
 
 def synthesize(scenes, work, settings: Settings | None = None):
@@ -143,7 +148,7 @@ def synthesize(scenes, work, settings: Settings | None = None):
 
         try:
             dur = probe_duration(path)
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, ValueError):
             # Nếu file cache cũ bị hỏng, tạo lại một lần
             if os.path.exists(path):
                 os.remove(path)
@@ -160,14 +165,17 @@ def make_voice_track(scenes, out_wav, work):
     segs = []
     for i, s in enumerate(scenes):
         seg = os.path.join(work, f"seg_{i:03}.wav")
-        run(["ffmpeg", "-y", "-i", s["_audio"], "-af", "apad",
-             "-t", f"{s['duration']:.3f}", "-ar", "44100", "-ac", "2", seg])
+        with temporary_output(seg) as temporary:
+            run(["ffmpeg", "-y", "-i", s["_audio"], "-af", "apad",
+                 "-t", f"{s['duration']:.3f}", "-ar", "44100", "-ac", "2", temporary])
         segs.append(seg)
     lst = os.path.join(work, "list.txt")
     with open(lst, "w", encoding="utf-8") as f:
         for seg in segs:
-            f.write(f"file '{os.path.abspath(seg)}'\n")
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out_wav])
+            escaped = Path(seg).resolve().as_posix().replace("'", "'\\''")
+            f.write(f"file '{escaped}'\n")
+    with temporary_output(out_wav) as temporary:
+        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", temporary])
 
 
 def ensure_sfx(settings: Settings | None = None, overwrite: bool = False):
@@ -194,6 +202,8 @@ def final_mix(
     """
     if sfx_vol is None:
         sfx_vol = load_settings().sfx_vol
+    if not segments or not math.isfinite(total) or total <= 0:
+        raise ValueError("Cần đoạn video và tổng thời lượng dương, hữu hạn.")
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     inputs, fc = [], []
@@ -233,11 +243,13 @@ def final_mix(
     else:
         fc.append("[speech]alimiter=limit=0.95[aout]")
 
+    fc.append(f"[aout]apad,atrim=duration={total:.3f}[audio_final]")
     from media.encoding import encoder_args
-    run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fc),
-         "-map", "[vout]", "-map", "[aout]", "-t", f"{total:.3f}",
-         *encoder_args(encoder), "-movflags", "+faststart",
-         "-c:a", "aac", "-b:a", "192k", out_path])
+    with temporary_output(out_path) as temporary:
+        run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(fc),
+             "-map", "[vout]", "-map", "[audio_final]", "-t", f"{total:.3f}",
+             *encoder_args(encoder), "-movflags", "+faststart",
+             "-c:a", "aac", "-b:a", "192k", temporary])
 
 
 _speed_locks_guard = threading.Lock()

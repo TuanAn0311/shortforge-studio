@@ -1,5 +1,7 @@
 # ShortForge Studio (Automation Video AI Draw)
 
+**Vận hành ổn định trên máy cục bộ:** `python run_ui.py --production`. Chế độ này tắt reload, giới hạn host loopback và ngăn hai Studio cùng xử lý một bộ job. Xem [hướng dẫn cài đặt, sao lưu và nghiệm thu](docs/11-van-hanh.md). Dùng `python scripts/check_environment.py` để kiểm tra cài đặt offline mà không in thông tin đăng nhập.
+
 Chạy `python run_ui.py` để bật tự nạp lại: sửa Python trong `core/`, `media/`, `ai/`, `web/` sẽ khởi động lại server; sửa HTML/CSS/JS sẽ cập nhật trang và giữ tab đang mở. Khi đang nhập nội dung, trang hiện nút tải bản mới để tránh mất dữ liệu. Dùng `python run_ui.py --no-reload` khi chạy render/upload dài, vì khởi động lại server có thể ngắt tác vụ đang chạy. Sau khi bật tính năng này lần đầu, cần chạy lại Studio một lần.
 
 Studio hỗ trợ **preview cảnh, timeline kéo thả, nhiều mascot, chuyển cảnh, phụ đề nảy theo từ, metadata A/B, đồng bộ thư mục/webhook, GPU encoding và vẽ frame nhiều tiến trình**. Xem [hướng dẫn các tính năng Studio](docs/04-nang-cap-studio.md) để sử dụng và cấu hình.
@@ -34,17 +36,17 @@ project/
 │   ├── outro.py                # Outro người que vẫy tay + dòng chữ kết
 │   ├── scene_renderer.py       # Dựng thân video: camera zoom/shake, đạo cụ (prop), phụ đề pop, progress bar
 │   ├── make_sfx.py             # Tự tổng hợp hiệu ứng âm thanh (pop.wav, ding.wav, whoosh.wav)
-│   └── audio.py                # Tạo giọng nói (Edge-TTS + fallback gTTS) và final_mix FFmpeg
+│   └── audio.py                # Tạo giọng Edge-TTS/VieNeu đã chọn và final_mix FFmpeg
 │
 ├── web/
 │   ├── server.py               # Starlette REST API, JobRunner nền, SSE live logs (/api/jobs/{slug}/events)
 │   └── static/
-│       ├── index.html          # Giao diện Web Studio (4 tab: Studio & Jobs, Output, Nhạc & SFX, Cài đặt)
+│       ├── index.html          # 6 tab: Studio, Output, Đăng bài, Tự động, Âm thanh, Cài đặt
 │       ├── styles.css          # Dark-mode responsive UI
 │       └── app.js              # Logic frontend: trình soạn thảo từng cảnh trực quan, JSON thô, preview video
 │
 ├── tests/
-│   └── test_core.py            # Pytest kiểm thử JSON parser, validate_script, SFX, API & TTS fallback
+│   └── test_*.py               # Kiểm thử API, lưu trữ, render/audio, khôi phục và vận hành
 │
 ├── music/                      # Nhạc nền (.mp3, .wav, .m4a)
 ├── sfx/                        # Tự sinh file SFX mặc định (pop.wav, ding.wav, whoosh.wav)
@@ -64,13 +66,13 @@ Mỗi video tương ứng với một thư mục trong `jobs/<timestamp>-<slug>/
 3. **Viết & Kiểm duyệt Kịch bản (`script.json`, `caption.txt`)** — `core.pipeline.step_write_script`:
    - Vòng lặp tối đa `max_attempts` lần:
      1. `ai.brain.write_script` sinh JSON kịch bản từ `brief.json` (+ `feedback` nếu lần trước chưa đạt).
-     2. `core.checks.validate_script` kiểm tra kỹ thuật (`4–10` cảnh, tiêu đề `<= 25` ký tự, pose hợp lệ, tối đa `2` cảnh `shake`, ước tính thời lượng trong `min_sec..max_sec`) và chuẩn hóa giá trị mặc định.
+     2. `core.checks.validate_script` kiểm tra kỹ thuật (`4–10` cảnh, tiêu đề `<= 60` ký tự, pose hợp lệ, tối đa `2` cảnh `shake`, ước tính thời lượng trong `min_sec..max_sec`) và chuẩn hóa giá trị mặc định.
      3. `ai.brain.review_script` chấm điểm (`1–10`); đạt khi `ok == true`. Nếu hết số lần thử mà có bản hợp lệ kỹ thuật thì gắn `"needs_review": true`.
    - Có thể bỏ qua bước 2 & 3 bằng chế độ **Thủ công (Không AI)** (`default_manual_script`) hoặc tự sửa trực tiếp `script.json` trên Web UI.
 4. **Render Video (`work/` -> `final.mp4` -> `output/`)** — `core.pipeline.step_render_video`:
    - `media.audio.ensure_sfx`: sinh `sfx/pop.wav`, `sfx/ding.wav`, `sfx/whoosh.wav` nếu chưa có.
    - `media.audio.synthesize`: tạo file giọng đọc `work/voice_<md5>.mp3` theo `(voice, rate, voice_text)` và đo thời lượng bằng `ffprobe` (`duration = audio_dur + pad`).
-     - Ghi qua file tạm `.tmp`, tự xóa cache `0` bytes / hỏng, retry Edge-TTS và tự fallback sang `gTTS` khi Edge-TTS trả `NoAudioReceived` hoặc lỗi kết nối.
+     - Ghi qua file tạm, tự xóa cache rỗng/hỏng và retry Edge-TTS khi cần. VieNeu dùng runtime riêng; hệ thống giữ đúng engine/giọng người dùng chọn.
    - `media.scene_renderer.render`: dựng `work/body.mp4` (`1080x1920`, `30 fps`, RGB raw pipe vào `ffmpeg libx264`).
    - `media.audio.make_voice_track`: ghép các đoạn giọng đã pad theo đúng thời lượng từng cảnh thành `work/voice.wav`.
    - Tạo `work/intro.mp4` (`intro_stick.make_intro_stick` hoặc `intro.make_intro`) và `work/outro.mp4` (`outro.make_outro`) nếu có cấu hình.
@@ -105,7 +107,7 @@ Mỗi video tương ứng với một thư mục trong `jobs/<timestamp>-<slug>/
 ```
 
 ### Giá trị hợp lệ trong `core/checks.py`
-- `title.style`: `"stick"` (người que đi vào & nhảy) hoặc `"simple"` (chữ tối giản); `title.text` tối đa 25 ký tự.
+- `title.style`: `"stick"` (người que đi vào & nhảy) hoặc `"simple"` (chữ tối giản); `title.text` tối đa 60 ký tự.
 - `pose`: `"stand" | "wave" | "point" | "cheer" | "walk"` (`move_x` chỉ áp dụng khi `pose == "walk"`).
 - `face`: `"happy" | "surprised" | "sad"`.
 - `zoom`: `"in" | "out"`.
@@ -147,10 +149,10 @@ Cấu hình tập trung trong `core/config.py` (`Settings`), đọc `.env` và g
 ## 6. Yêu cầu môi trường & Cách chạy
 
 ### Yêu cầu
-- **Python 3.10+** (hiện kiểm thử trên Python 3.14)
+- **Python 3.11+** (môi trường đã kiểm thử: Python 3.14)
 - **FFmpeg & FFprobe** có sẵn trong `PATH`
 - Font tiếng Việt trên Windows (`C:\Windows\Fonts\arialbd.ttf` hoặc `segoeui.ttf` — cấu hình trong `media/intro.py`)
-- Thư viện Python chính: `anthropic`, `openai`, `edge-tts`, `gTTS`, `pillow`, `starlette`, `uvicorn`, `python-multipart`, `python-dotenv`, `pytest`
+- Cài dependency bằng `python -m pip install -r requirements.txt`; môi trường phát triển dùng `requirements-dev.txt`. VieNeu chạy trong runtime riêng ở `runtime/vieneu/`.
 
 ### Tải video lên Facebook Page
 
@@ -192,5 +194,5 @@ Hàng đợi nằm tại `queue/posts.json` và được ghi sau từng video. `
   ```
 - **Chạy kiểm thử**:
   ```powershell
-  pytest -v project\tests\test_core.py
+  python -m pytest -q -p no:cacheprovider
   ```

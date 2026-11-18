@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ShortForge Studio</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-  <link rel="stylesheet" href="/static/styles.css?v=posting-2" />
-  <link rel="stylesheet" href="/static/design.css?v=2" />
+  <link rel="stylesheet" href="/static/styles.css?v=premium-1" />
+  <link rel="stylesheet" href="/static/design.css?v=scene-pages-1" />
 </head>
 <body>
   <header class="topbar">
@@ -205,7 +205,20 @@
                       <p id="scenePreviewStatus" class="small muted" aria-live="polite">Ảnh dùng cùng engine với video.</p>
                     </div>
                   </div>
+                  <nav class="scene-pagination" aria-label="Phân trang chỉnh sửa cảnh">
+                    <span data-scenes-page-info role="status" aria-live="polite"></span>
+                    <div class="list-page-controls">
+                      <label for="scenePageSize">Cảnh mỗi trang</label>
+                      <select id="scenePageSize"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="0">Tất cả</option></select>
+                      <button type="button" class="btn secondary small" data-scene-page="prev">← Trước</button>
+                      <button type="button" class="btn secondary small" data-scene-page="next">Tiếp →</button>
+                    </div>
+                  </nav>
                   <div id="scenesContainer" class="scenes-list"></div>
+                  <nav class="scene-pagination scene-pagination-bottom" aria-label="Chuyển trang cảnh tiếp theo">
+                    <button type="button" class="btn secondary small" data-scene-page="prev">← Trang trước</button>
+                    <button type="button" class="btn secondary small" data-scene-page="next">Trang tiếp →</button>
+                  </nav>
                   <div class="card publishing-editor">
                     <div class="card-header"><h3>Metadata đăng bài</h3><button type="button" class="btn secondary small" id="btnGenerateMetadata">AI tạo 3 tiêu đề &amp; mô tả</button></div>
                     <div class="field"><label for="scPublishTitles">3 tiêu đề A/B test (mỗi dòng một tiêu đề)</label><textarea id="scPublishTitles" rows="3"></textarea></div>
@@ -608,11 +621,11 @@
   </dialog>
   <dialog id="postConfirm" class="post-dialog" aria-labelledby="postConfirmTitle"><h2 id="postConfirmTitle">Xác nhận gửi</h2><div id="postConfirmBody"></div><p id="postUploadStatus" role="status" aria-live="polite" class="hidden"></p><div class="btn-row"><button class="btn secondary" id="postCancel">Hủy</button><button class="btn primary" id="postConfirmGo">Gửi video</button></div></dialog>
   <script src="/static/ui-accessibility.js?v=1"></script>
-  <script src="/static/studio.js"></script>
-  <script src="/static/app.js?v=intro-thumbnail-1"></script>
+  <script src="/static/studio.js?v=scene-pages-1"></script>
+  <script src="/static/app.js?v=scene-pages-1"></script>
   <script src="/static/posting.js?v=facebook-sync-3"></script>
   <script src="/static/automatic.js?v=design-1"></script>
-  <script src="/static/design.js?v=1"></script>
+  <script src="/static/design.js?v=premium-1"></script>
   <script src="/static/live-reload.js?v=1"></script>
   <script src="/static/list-tools.js?v=2"></script>
 </body>

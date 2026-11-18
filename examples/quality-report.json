@@ -1,0 +1,17 @@
+{
+  "quality-good": {
+    "estimated_seconds": 45.7,
+    "quality_warnings": []
+  },
+  "quality-warnings": {
+    "estimated_seconds": 49.8,
+    "quality_warnings": [
+      "Cảnh 1 mở bằng số liệu; nên dùng tình huống cụ thể hoặc câu hỏi.",
+      "Câu nhớ được cần ngắn gọn, không quá 12 từ.",
+      "Cảnh cuối cần việc làm cụ thể hoặc mốc thời gian trong 24 giờ.",
+      "Có hơn 3 cảnh liên tiếp dùng cùng mascot_pose; nên đổi nhịp cảm xúc.",
+      "Cảnh 1: số liệu cần chú thích nguồn hoặc nêu rõ là gợi ý.",
+      "Chủ đề nhạy cảm cần card có footer gợi ý an toàn, chuyên gia hoặc người tin cậy."
+    ]
+  }
+}

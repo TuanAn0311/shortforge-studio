@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from core.storage import write_json
 from pathlib import Path
 import shutil
 from urllib.parse import quote, urlsplit, parse_qsl, urlencode, urlunsplit
@@ -34,7 +35,7 @@ def publishing_metadata(cfg: dict, brief: dict | None = None) -> dict:
 
 def write_metadata(job: Path, cfg: dict, brief: dict | None = None) -> dict:
     metadata = publishing_metadata(cfg, brief)
-    (job / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(job / "metadata.json", metadata)
     return metadata
 
 
@@ -81,5 +82,5 @@ def deliver_export(job: Path, settings, metadata: dict) -> dict:
             report["webhook"] = "error"
             # Webhook URLs contain tokens: never include exception URLs in logs/API responses.
             report["errors"].append(f"Webhook: {type(exc).__name__}")
-    (job / "export_status.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(job / "export_status.json", report)
     return report

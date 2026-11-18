@@ -33,7 +33,10 @@ const pageSizes={jobsList:10,outputsGrid:6,musicList:10,sfxList:10,autoJobs:8,po
     const toolbar=document.createElement("div");toolbar.className="list-toolbar";
     toolbar.innerHTML='<input type="search" placeholder="Tìm trong danh sách…" aria-label="Tìm trong danh sách"><select aria-label="Lọc danh sách"><option value="all">Tất cả</option></select><div class="list-actions"><button class="btn secondary small" data-all>Chọn kết quả</button><button class="btn secondary small" data-clear>Bỏ chọn</button><button class="btn danger small" data-delete disabled>Xóa đã chọn</button><span class="small muted" role="status"></span></div>';
     list.before(toolbar);
-    const search=toolbar.querySelector("input"),filter=toolbar.querySelector("select"),summary=toolbar.querySelector("span"),del=toolbar.querySelector("[data-delete]");
+    const nativeSearch=document.getElementById(id==='jobsList'?'jobSearch':id==='postSources'?'postSearch':'');
+    const search=nativeSearch||toolbar.querySelector("input"),filter=toolbar.querySelector("select"),summary=toolbar.querySelector("span"),del=toolbar.querySelector("[data-delete]");
+    if(nativeSearch){toolbar.querySelector('input').remove();toolbar.classList.add('native-search');}
+    if(id==='postSources')toolbar.querySelectorAll('[data-all],[data-clear]').forEach(button=>button.hidden=true);
     const selected=new Set();let updating=false;
     let page=1,pageSize=pageSizes[id]||10;
     const rows=()=>[...list.querySelectorAll(selector)];
@@ -51,6 +54,8 @@ const pageSizes={jobsList:10,outputsGrid:6,musicList:10,sfxList:10,autoJobs:8,po
         if(id==="postSources"){selected.clear();posting.selected.forEach(key=>selected.add(key));}
         for(const key of selected)if(!keys.has(key))selected.delete(key);
         const values=[...new Set(items.map(status))].filter(x=>x!=="all").sort();
+        filter.hidden=values.length<=1 || id==='postQueue';
+        toolbar.classList.toggle('only-search',filter.hidden);
         const old=filter.value;
         if(filter.dataset.values!==values.join("|")){
           filter.replaceChildren(new Option("Tất cả","all"),...values.map(v=>new Option(labels[v]||v.toUpperCase(),v)));
@@ -69,7 +74,7 @@ const pageSizes={jobsList:10,outputsGrid:6,musicList:10,sfxList:10,autoJobs:8,po
             el.prepend(box);
           }
           box.checked=selected.has(key);
-          const match=el.textContent.toLocaleLowerCase("vi").includes(search.value.toLocaleLowerCase("vi"))&&(filter.value==="all"||status(el)===filter.value);
+          const match=(nativeSearch||el.textContent.toLocaleLowerCase("vi").includes(search.value.toLocaleLowerCase("vi")))&&(filter.value==="all"||status(el)===filter.value);
           el.classList.toggle("list-filtered-out",!match);el.classList.remove("list-page-hidden");if(match)matching.push(el);
         }
         const pages=Math.max(1,Math.ceil(matching.length/pageSize));page=Math.min(page,pages);
@@ -82,7 +87,7 @@ const pageSizes={jobsList:10,outputsGrid:6,musicList:10,sfxList:10,autoJobs:8,po
         del.disabled=!selected.size;del.textContent=`Xóa đã chọn${selected.size?" ("+selected.size+")":""}`;
       }finally{updating=false;}
     }
-    search.oninput=()=>{page=1;update();};filter.onchange=()=>{page=1;update();};
+    search.addEventListener('input',()=>{page=1;update();});filter.onchange=()=>{page=1;update();};
     pageSizeInput.onchange=()=>{pageSize=Number(pageSizeInput.value)||10;page=1;update();};
     prev.onclick=()=>{if(page>1){page--;update();list.scrollIntoView({behavior:"smooth",block:"start"});}};
     next.onclick=()=>{page++;update();list.scrollIntoView({behavior:"smooth",block:"start"});};

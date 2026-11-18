@@ -1,0 +1,61 @@
+{
+  "render_mode": "cream",
+  "mascot": "none",
+  "title": {
+    "text": "Giữ nhịp học mỗi ngày",
+    "duration": 2
+  },
+  "outro": {
+    "text": "Cùng bắt đầu nhé",
+    "duration": 2
+  },
+  "caption": "Lo âu kéo dài cần được quan tâm.",
+  "hashtags": [
+    "#hoctap"
+  ],
+  "scenes": [
+    {
+      "layout": "bignum",
+      "question": "Mở sách rồi lại cầm điện thoại?",
+      "answer": "Bắt đầu thật nhỏ.",
+      "mascot_pose": "talk_normal",
+      "voice_text": "Tối muộn, bạn mở sách rồi lại cầm điện thoại. Trang đầu vẫn chưa đọc, nhưng đã thấy mệt và muốn để ngày mai.",
+      "big": 2,
+      "unit": "phút",
+      "caption": "Bắt đầu nhỏ"
+    },
+    {
+      "layout": "steps",
+      "steps": [
+        "Cất điện thoại",
+        "Mở trang cần đọc",
+        "Đọc một đoạn"
+      ],
+      "mascot_pose": "talk_normal",
+      "voice_text": "Hãy cất điện thoại khỏi bàn, mở đúng trang cần đọc và chọn một đoạn ngắn. Bắt đầu nhỏ giúp việc học bớt nặng nề."
+    },
+    {
+      "layout": "card",
+      "card": {
+        "author": "Cú",
+        "text": "Chọn bước đầu thật nhỏ.",
+        "footer": "Theo nhịp riêng của bạn"
+      },
+      "mascot_pose": "talk_normal",
+      "voice_text": "Bạn không cần làm hết mọi thứ ngay. Khi hoàn thành đoạn đầu, hãy tự quyết định đọc tiếp hay nghỉ, tùy sức hôm nay."
+    },
+    {
+      "layout": "quote",
+      "quote": "Bạn không cần làm hết mọi việc trong một ngày để có thể tiến bộ.",
+      "who": "Cú",
+      "mascot_pose": "talk_normal",
+      "voice_text": "Đều đặn mỗi ngày giúp bạn giữ nhịp. Điều quan trọng là một bước có thể lặp lại, thay vì kế hoạch khiến bạn ngại bắt đầu. Bạn không cần làm hết mọi việc trong một ngày để có thể tiến bộ."
+    },
+    {
+      "layout": "bubble",
+      "text": "Tối nay, cất điện thoại và đọc một đoạn.",
+      "mascot_pose": "idea_thumbs",
+      "voice_text": "Bạn nghĩ sao về câu chuyện này? Hãy bình luận cùng mọi người để chia sẻ trải nghiệm và cảm nhận của bạn nhé."
+    }
+  ]
+}

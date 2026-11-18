@@ -41,21 +41,12 @@ class QueueBusyError(ValueError):
 
 @contextmanager
 def queue_lock():
-    LOCK.parent.mkdir(parents=True, exist_ok=True)
-    deadline = clock_time.monotonic() + 5
-    while True:
-        try:
-            fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            if clock_time.monotonic() >= deadline:
-                raise QueueBusyError("Hàng đợi đang được xử lý. Vui lòng đợi vài giây rồi thử lại.") from None
-            clock_time.sleep(0.025)
+    from core.file_lock import process_lock, LockBusyError
     try:
-        os.close(fd)
-        yield
-    finally:
-        LOCK.unlink(missing_ok=True)
+        with process_lock(LOCK):
+            yield
+    except LockBusyError as exc:
+        raise QueueBusyError(str(exc)) from None
 
 
 def save_queue(items: list[dict]) -> None:

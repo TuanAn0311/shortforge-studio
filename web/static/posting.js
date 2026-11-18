@@ -74,6 +74,12 @@ function renderPostSources() {
   });
 }
 
+const postCaptionDrafts = new Map();
+let postCaptionSource = null;
+$("postCaption").addEventListener("input", () => {
+  if (postCaptionSource) postCaptionDrafts.set(postCaptionSource, $("postCaption").value);
+});
+
 function renderPostPlanner() {
   const chosen = [...posting.selected];
   const one = posting.sources.find(x => x.filename === chosen[0]);
@@ -86,11 +92,17 @@ function renderPostPlanner() {
   $("postScheduleFacebook").title = posting.configured ? "Gửi lịch lên Facebook sau khi xác nhận" : "Chưa cấu hình Facebook";
   $("postPublishNow").disabled = chosen.length !== 1 || !posting.configured || posting.busy;
   if (one) {
-    $("postCaption").value = one.caption_preview || "";
     const filename = one.filename;
-    fetch("/api/posts/source_caption/" + encodeURIComponent(filename)).then(r => r.ok ? r.text() : "")
-      .then(text => { if ([...posting.selected][0] === filename) $("postCaption").value = text; }).catch(() => {});
-  } else $("postCaption").value = "";
+    postCaptionSource = filename;
+    $("postCaption").value = postCaptionDrafts.has(filename) ? postCaptionDrafts.get(filename) : one.caption_preview || "";
+    if (!postCaptionDrafts.has(filename)) {
+      fetch("/api/posts/source_caption/" + encodeURIComponent(filename)).then(r => r.ok ? r.text() : Promise.reject())
+        .then(text => {
+          if (!postCaptionDrafts.has(filename)) postCaptionDrafts.set(filename, text);
+          if (postCaptionSource === filename) $("postCaption").value = postCaptionDrafts.get(filename);
+        }).catch(() => {});
+    }
+  } else { postCaptionSource = null; $("postCaption").value = ""; }
   renderPostWhen();
   if (posting.mode === "batch") refreshPostPreview();
 }

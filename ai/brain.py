@@ -29,7 +29,7 @@ Chỉ trả về JSON hợp lệ, không markdown:
   "outro": {"text": "câu kết ngắn", "duration": 2.0},
   "scenes": [
     {
-      "visual": {"emoji": "một emoji đơn"},
+      "visual": {"emoji": "một emoji đơn", "extra": ["emoji phụ tùy chọn"]},
       "keywords": ["cụm từ khóa 1", "cụm từ khóa 2"],
       "sfx": true,
       "voice_text": "lời thoại tiếng Việt"
@@ -37,13 +37,11 @@ Chỉ trả về JSON hợp lệ, không markdown:
   ],
   "caption": "mô tả bài đăng 1 đến 2 câu",
   "hashtags": ["#..."]
-  "visual": {"emoji": "một emoji đơn", "extra": ["0 đến 2 emoji phụ, liên quan ý cảnh"]},
 }
 
 Quy tắc:
 - 6 đến 9 cảnh, tổng lời thoại 100 đến 160 từ.
-- Cảnh 1 là hook lấy từ brief, dùng câu hỏi hoặc điều bất ngờ.
-- Mỗi cảnh có 2 đến 4 keywords. Mỗi keyword tối đa 3 đến 5 từ, xuất hiện theo đúng thứ tự trong lời thoại và bám sát ý đang nói.
+- Mỗi cảnh có 2 đến 4 keywords. Mỗi keyword tối đa 3 từ, xuất hiện theo đúng thứ tự trong lời thoại và bám sát ý đang nói.
 - Keyword ưu tiên danh từ, con số, động từ mạnh. Không dùng câu dài.
 - visual.emoji là một emoji đơn, dễ nhận ra ở kích thước lớn, mô tả đúng ý chính của cảnh. Ví dụ: 💰 ⏳ ⏰ 🛌 💧 ✅ ❓ ⚠️. Không ghép nhiều emoji.
 - Dùng ít nhất 3 emoji khác nhau trong cả video.
@@ -81,7 +79,7 @@ Trường prop là null hoặc một trong hai dạng:
 
 Quy tắc:
 - 6 đến 9 cảnh, tổng lời thoại 100 đến 160 từ.
-- Cảnh 1 là hook lấy từ brief, shake true, face surprised hoặc happy.
+- Cảnh 1 lấy tình huống từ brief, face sad hoặc surprised; không bắt buộc shake.
 - Mỗi cảnh một ý, một đến hai câu ngắn, văn nói tự nhiên.
 - Khoảng nửa số cảnh có prop. Ưu tiên visual_motifs của brief. Số liệu dùng number, câu hỏi dùng question, cảnh cảnh báo dùng warning, kết luận đúng dùng check.
 - Đổi zoom xen kẽ "in" và "out". Tối đa 2 cảnh có shake.
@@ -132,8 +130,8 @@ Chọn layout theo loại thông tin:
 - figure và icons chỉ dùng để chuyển cảnh hoặc nhấn cảm xúc (tối đa ~30% số cảnh).
 Mọi layout đều có thể thêm accent: orange, green, gold, blue, purple.
 Chọn layout khác nhau cho các cảnh liền kề. Dùng ít nhất 5 layout khác nhau trong video.
-Quy tắc chung: 6 đến 8 cảnh; cảnh 1 là hook; mỗi cảnh một ý;
-nội dung card do bạn viết, không sao chép nguyên văn từ nguồn thật; mascot_pose đổi xen kẽ;
+Quy tắc chung: 6 đến 8 cảnh; mỗi cảnh một ý;
+nội dung card do bạn viết, không sao chép nguyên văn từ nguồn thật;
 không tự đặt tên mascot hoặc pose mới. Không đưa khẳng định không có trong brief."""
 WRITE_SYS_CREAM += """
 Bổ sung layout hợp lệ:
@@ -144,6 +142,24 @@ Bổ sung layout hợp lệ:
 - chapter: chapter là nhãn phần, title không rỗng tối đa 40 ký tự; chỉ dùng khi video có nhiều phần.
 Ưu tiên min(7, số cảnh) layout khác nhau nếu phù hợp nội dung, không dùng một layout quá hai lần.
 """
+CONTENT_PRINCIPLES = """
+Nguyên tắc nội dung:
+- Cảnh 1 mô tả khoảnh khắc cụ thể người xem từng trải qua, không định nghĩa hoặc chào hỏi: ví dụ mở điện thoại lúc khuya, nhìn số dư sau ngày lương.
+- Hành trình từ băn khoăn đến hiểu ra rồi có hướng hành động. Không chẩn đoán hoặc đưa liều lượng; không thêm con số không có nguồn.
+- Có đúng một câu nhớ được không quá 12 từ, nằm nguyên văn trong voice_text của chính cảnh đó.
+- Cảnh cuối mở bằng việc cụ thể làm trong 24 giờ với mốc rõ như tối nay, sáng mai, trước khi ngủ; câu hỏi tương tác chỉ đứng sau, không chỉ kết bằng lời mời comment.
+- Mục tiêu 40–50 giây, tuyệt đối tối đa 60 giây kể cả intro/outro; chủ đề tâm lý/cảm xúc ưu tiên ngắn. Cắt checklist/timeline phụ trước khi cắt khoảnh khắc cảm xúc.
+- Chỉ dùng thẻ cảm xúc khi VieNeu được chọn và render_mode là cream/visual: tối đa 3 thẻ/video, 1 thẻ/cảnh, chỉ [cười], [thở dài], [hắng giọng] ở đầu voice_text trước câu hoàn chỉnh. Không dùng thẻ cho stick, Edge-TTS, cảnh định nghĩa/số liệu/câu hỏi dài, hoặc chữ hiển thị/metadata.
+"""
+WRITE_SYS_CREAM += CONTENT_PRINCIPLES + """
+- Cảnh 1 dùng figure hoặc question, có emoji/câu hỏi phù hợp tình huống.
+- Đầu video: react_sad, react_worried, idea_question. Giữa: teach_explain, teach_chart, idea_bulb. Cuối: idea_thumbs, react_confident, idea_thankyou. Không lặp cùng mascot_pose quá 3 cảnh liên tiếp; với mascot khác chỉ chọn các pose có sẵn tương đương.
+- Câu nhớ được dùng đúng một cảnh quote hoặc highlight.
+- Chỉ dùng bignum/bars/progress cho số đã có trong brief hoặc con số gợi ý thực hành. Nếu là gợi ý, caption toàn video phải chứa nguyên cụm "gợi ý, không phải số liệu nghiên cứu"; caption cảnh bignum cũng ghi rõ cụm này. Với số liệu từ brief, chú thích "số liệu" cùng nguồn có thật, không bịa nguồn.
+- Chủ đề trầm cảm, lo âu kéo dài, sức khỏe hoặc nợ nần: đúng một card gợi ý tìm người tin cậy/chuyên gia; card.footer chứa "an toàn", "chuyên gia" hoặc "người tin cậy". Không chẩn đoán.
+"""
+WRITE_SYS_VISUAL += CONTENT_PRINCIPLES + "\nGiữ schema visual: khoảnh khắc có emoji, câu nhớ được nằm trong lời thoại/keywords; gợi ý an toàn bằng lời nói, không thêm layout cream."
+WRITE_SYS_STICK += CONTENT_PRINCIPLES + "\nGiữ schema stick: dùng face sad/surprised rồi happy; pose point để giải thích, cheer ở kết. Câu nhớ được và gợi ý an toàn nằm trong lời nói; không thêm mascot_pose/layout cream."
 WRITE_SYS_CREAM += "\nmascot_pose chỉ được là một trong: " + ", ".join(MASCOT_POSES)
 
 REVIEW_SYS = """Bạn là biên tập viên kiểm duyệt kịch bản video ngắn tiếng Việt. Đánh giá kịch bản theo brief.
@@ -155,6 +171,11 @@ Tiêu chí:
 - Không có khẳng định sai hoặc có hại.
 - Nếu có keywords: cụm từ khóa bám sát lời nói, đúng thứ tự, đủ ý chính.
 - Nếu có visual.emoji hoặc prop: biểu tượng phù hợp với nội dung cảnh.
+- Khoảnh khắc mở có cụ thể và dễ liên hệ không; hành trình cảm xúc có rõ không.
+- Có đúng một câu nhớ được, không quá 12 từ, nằm nguyên văn trong lời thoại không.
+- Kết thúc có việc cụ thể trong 24 giờ, với mốc thời gian, trước câu hỏi tương tác không.
+- Số liệu có trong brief hay được ghi rõ là gợi ý, không phải số liệu nghiên cứu không; không coi danh sách facts_to_check là dữ kiện đã xác minh.
+- Chủ đề nhạy cảm có đúng một card gợi ý người tin cậy/chuyên gia (cream), hoặc lời gợi ý tương đương (visual/stick) không.
 ok chỉ là true khi score từ 7 trở lên và không có lỗi sự thật."""
 
 
@@ -197,12 +218,10 @@ def write_script(
  "description": "mô tả dễ tìm kiếm cho TikTok/YouTube Shorts, dùng từ khóa ngành tự nhiên và lời mời tương tác",
  "hashtags": ["5 đến 10 hashtag liên quan ngành và nội dung"]}.
 Không bịa số liệu, không tự nhận hashtag đang thịnh hành khi chưa có dữ liệu xác minh.
-Thẻ cảm xúc chỉ dùng với VieNeu, không bắt buộc và nên dùng ít: chỉ [cười], [thở dài], [hắng giọng].
-Tối đa 3 thẻ cho cả video, tối đa 1 thẻ mỗi cảnh. Chỉ đặt ở đầu voice_text, trước một câu hoàn chỉnh.
-Không đặt giữa câu, cuối câu hay nối nhiều thẻ. Tránh thẻ ở cảnh số liệu, định nghĩa hoặc câu hỏi dài.
-Không đưa thẻ vào tiêu đề, phụ đề, caption, publishing hay chữ trên layout."""
-    if s.tts_engine != "vieneu":
-        system += "\nĐang dùng Edge-TTS: không thêm thẻ cảm xúc vào voice_text."
+"""
+    system += f"\nEngine được chọn: {s.tts_engine}; kiểu render: {s.render_mode}; tốc độ ước tính {s.words_per_sec} từ/giây; khoảng nghỉ {s.pad} giây/cảnh. Giữ thời lượng trong {s.min_sec}–{min(60,s.max_sec)} giây; ưu tiên 40–50 giây nếu cấu hình cho phép."
+    if s.tts_engine != "vieneu" or s.render_mode not in ('cream','visual'):
+        system += "\nCấu hình hiện tại không hỗ trợ thẻ cảm xúc: không thêm thẻ vào voice_text."
     return ask_json(system, user, s.model_write, 4000, settings=s)
 
 

@@ -8,13 +8,15 @@ import tempfile
 import random
 import shutil
 import time
+import threading
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Any, Callable
 
 from ai.brain import analyze_idea, default_manual_script, review_script, write_script
 from ai.client import FatalAIError
-from core.checks import estimate_seconds, script_warnings, validate_script
+from core.checks import estimate_seconds, script_warnings, validate_script, quality_problems
 from core.config import Settings, load_settings
 from media import audio, cream_renderer, hook_intro, intro, intro_stick, outro, scene_renderer, visual_renderer
 
@@ -23,6 +25,7 @@ ProgressCallback = Callable[[str, int], None]
 
 RENDER_MODES = ("visual", "stick", "cream")
 RENDERERS = {"visual": visual_renderer, "stick": scene_renderer, "cream": cream_renderer}
+_render_slot = threading.BoundedSemaphore(1)
 
 
 def resolve_render_mode(cfg: dict[str, Any], s: Settings) -> str:
@@ -36,7 +39,11 @@ def _renderer(mode: str):
 
 def log(job: str | Path, msg: str, on_log: LogCallback | None = None) -> str:
     line = f"{time.strftime('%H:%M:%S')} {msg}"
-    print(line, flush=True)
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, 'encoding', None) or 'utf-8'
+        print(line.encode(encoding, errors='replace').decode(encoding), flush=True)
     log_path = Path(job) / "log.txt"
     with open(log_path, "a", encoding="utf-8") as f:
         f.write(line + "\n")
@@ -67,8 +74,8 @@ def load_json(path: str | Path) -> Any:
 
 
 def save_json(path: str | Path, obj: Any) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
+    from core.storage import write_json
+    write_json(path, obj)
 
 
 def export_file(source: Path, target: Path) -> None:
@@ -87,12 +94,15 @@ def new_job(idea: str, settings: Settings | None = None) -> Path:
     s = settings or load_settings()
     jobs_root = s.jobs_path
     jobs_root.mkdir(parents=True, exist_ok=True)
-    job = jobs_root / f"{time.strftime('%Y%m%d-%H%M%S')}-{slugify(idea)}"
-    idx = 1
-    while job.exists():
-        job = jobs_root / f"{time.strftime('%Y%m%d-%H%M%S')}-{slugify(idea)}-{idx}"
-        idx += 1
-    job.mkdir(parents=True, exist_ok=True)
+    stem = f"{time.strftime('%Y%m%d-%H%M%S')}-{slugify(idea)}"
+    idx = 0
+    while True:
+        job = jobs_root / (stem if idx == 0 else f"{stem}-{idx}")
+        try:
+            job.mkdir()
+            break
+        except FileExistsError:
+            idx += 1
     (job / "idea.txt").write_text(idea.strip(), encoding="utf-8")
     return job
 
@@ -175,12 +185,31 @@ def step_write_script(
             continue
 
         best = cfg
+        warnings = quality_problems(cfg, s)
+        if warnings:
+            cfg['quality_warnings'] = warnings
+        else:
+            cfg.pop('quality_warnings', None)
+        state_path = job_path / 'state.json'
+        if state_path.exists():
+            state = load_json(state_path)
+            if isinstance(state, dict):
+                state['quality_warnings'] = warnings
+                save_json(state_path, state)
+        with (job_path / 'log.jsonl').open('a', encoding='utf-8') as events:
+            events.write(json.dumps({'time': time.strftime('%Y-%m-%dT%H:%M:%S'),
+                                     'stage': 'quality', 'level': 'warning' if warnings else 'info',
+                                     'attempt': attempt, 'quality_warnings': warnings}, ensure_ascii=False) + '\n')
+        if warnings and attempt < s.max_attempts:
+            feedback = 'Cảnh báo chất lượng cần sửa: ' + '; '.join(warnings)
+            log(job_path, feedback, on_log)
+            continue
         rv = review_script(cfg, brief, settings=s)
         log(job_path, f"đánh giá: điểm {rv.get('score')}, {'đạt' if rv.get('ok') else 'chưa đạt'}", on_log)
         if rv.get("ok"):
             save_json(path, cfg)
             return cfg
-        feedback = "Nhận xét chất lượng: " + "; ".join(rv.get("issues", []))
+        feedback = "Nhận xét chất lượng: " + "; ".join(rv.get("issues", []) + warnings)
 
     if best is None:
         raise RuntimeError("không tạo được kịch bản hợp lệ")
@@ -226,6 +255,17 @@ def step_render_video(
     on_progress: ProgressCallback | None = None,
     force: bool = False,
 ) -> tuple[Path, float]:
+    if not _render_slot.acquire(blocking=False):
+        if on_progress:
+            on_progress("Đang chờ lượt render", 50)
+        _render_slot.acquire()
+    try:
+        return _step_render_video(cfg, job, settings, on_log, on_progress, force)
+    finally:
+        _render_slot.release()
+
+
+def _step_render_video(cfg, job, settings=None, on_log=None, on_progress=None, force=False):
     s = settings or load_settings()
     job_path = Path(job)
     work = job_path / "work"
@@ -237,6 +277,12 @@ def step_render_video(
 
     cfg_copy = copy.deepcopy(cfg)
     cfg_copy["render_mode"] = resolve_render_mode(cfg_copy, s)
+    if s.tts_engine != 'vieneu' or cfg_copy['render_mode'] not in ('cream','visual'):
+        from media.speech_text import TAG, visible_text
+        for scene in cfg_copy.get('scenes', []):
+            if isinstance(scene, dict) and TAG.search(str(scene.get('voice_text',''))):
+                scene['voice_text'] = visible_text(scene['voice_text'])
+                log(job_path, 'Đã gỡ thẻ cảm xúc do engine/kiểu render không hỗ trợ.', on_log)
     errs = validate_script(cfg_copy, s, strict_scene_count=False, strict_duration=False)
     if errs:
         raise ValueError("Kịch bản không hợp lệ: " + "; ".join(errs))

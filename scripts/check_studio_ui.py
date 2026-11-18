@@ -20,8 +20,16 @@ import web.server as web_server
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
+    import core.recovery
+    # This standalone smoke check must never reconcile the user's real queue.
+    core.recovery.recover_interrupted = lambda: {}
     artifacts = ROOT / ".test-artifacts"
     artifacts.mkdir(exist_ok=True)
+    import web.asyncio_compat
+    web.asyncio_compat.BASE_DIR = artifacts
     settings = Settings(jobs_dir=str(artifacts / "jobs"), output_dir=str(artifacts / "output"),
                         music_dir=str(artifacts / "music"), sfx_dir=str(artifacts / "sfx"))
     cfg = {"render_mode": "cream", "title": {"text": "Studio Preview", "duration": 0},
@@ -79,15 +87,47 @@ def main():
             page.locator("#scRenderMode").select_option("visual")
             assert page.locator('[data-studio-field="keywords"]').count() == 2
             page.locator("#scRenderMode").select_option("stick")
-            assert page.locator('[data-field="pose"]').first.is_visible()
+            assert page.locator('.scene-card:visible [data-field="pose"]').first.is_visible()
             page.locator("#scRenderMode").select_option("cream")
             page.locator("#scenePreviewAuto").check()
             page.locator('[data-timeline-scene="1"]').click()
             page.wait_for_function("document.getElementById('scenePreviewStatus').textContent.includes('ms')")
+            page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(artifacts / "studio-editor.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.locator("#scenePreviewImage").is_visible()
+            page.evaluate("window.scrollTo(0, 0)")
             page.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
+            # Pagination keeps the entire draft while only the current page is visible.
+            page.locator('#scenePreviewAuto').uncheck()
+            page.evaluate("""() => {
+              while(state.scriptDraft.scenes.length<7)state.scriptDraft.scenes.push(structuredClone(state.scriptDraft.scenes[0]));
+              studio.selected=0;renderScriptEditor();
+            }""")
+            assert page.locator('.scene-card:visible').count()==1
+            voice=page.locator('.scene-card:visible [data-field="voice_text"]')
+            voice.fill('Nội dung được giữ khi chuyển trang.')
+            page.locator('[data-scene-page=next]').first.click()
+            assert page.locator('.scene-card:visible').get_attribute('data-idx')=='1'
+            page.locator('[data-scene-page=prev]').first.click()
+            assert page.locator('.scene-card:visible [data-field="voice_text"]').input_value()=='Nội dung được giữ khi chuyển trang.'
+            page.locator('[data-timeline-scene="6"]').click()
+            assert page.locator('.scene-card:visible').get_attribute('data-idx')=='6'
+            page.locator('#scenePageSize').select_option('3')
+            assert page.locator('.scene-card:visible').count()==1
+            page.locator('.scene-card:visible [data-act=up]').click()
+            assert page.locator('.scene-card.scene-selected').get_attribute('data-idx')=='5'
+            assert page.locator('.scene-card.scene-selected').is_visible()
+            page.locator('.scene-card.scene-selected [data-act=down]').click()
+            assert page.locator('.scene-card:visible').get_attribute('data-idx')=='6'
+            page.locator('.scene-card:visible [data-act=del]').click()
+            assert page.locator('.scene-card:visible').count()==3
+            page.locator('#btnAddScene').click()
+            assert page.locator('.scene-card:visible').get_attribute('data-idx')=='6'
+            page.locator('#scenePageSize').select_option('0')
+            assert page.locator('.scene-card:visible').count()==7
+            assert page.locator('[data-scene-page=next]').first.is_disabled()
+            assert not page.evaluate('document.documentElement.scrollWidth>innerWidth')
             browser.close()
         assert not errors, errors
         print(json.dumps({"result": "passed", "browser_errors": errors, "preview_server_timings": preview_times,

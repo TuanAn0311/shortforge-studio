@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import json
 import os
+import math
+import re
+import threading
+from functools import wraps
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
@@ -11,6 +15,15 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 SETTINGS_FILE = BASE_DIR / "settings.json"
 ENV_FILE = BASE_DIR / ".env"
+_settings_lock = threading.RLock()
+
+
+def _serialized_save(function):
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        with _settings_lock:
+            return function(*args, **kwargs)
+    return wrapped
 
 if ENV_FILE.exists():
     load_dotenv(ENV_FILE, override=False)
@@ -134,15 +147,29 @@ def load_settings() -> Settings:
     if SETTINGS_FILE.exists():
         try:
             raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                raise ValueError("Cấu hình phải là JSON object.")
             valid_names = {f.name for f in fields(Settings)}
             for k, v in raw.items():
                 if k in valid_names and v is not None:
+                    default = getattr(s, k)
+                    if isinstance(default, bool):
+                        valid = isinstance(v, bool)
+                    elif isinstance(default, int):
+                        valid = type(v) is int
+                    elif isinstance(default, float):
+                        valid = type(v) in (int, float) and math.isfinite(v)
+                    else:
+                        valid = isinstance(v, str)
+                    if not valid:
+                        raise ValueError("Kiểu dữ liệu cấu hình không hợp lệ.")
                     setattr(s, k, v)
-        except (OSError, json.JSONDecodeError):
-            pass
+        except (OSError, ValueError):
+            raise ValueError("Không đọc được settings.json. Khôi phục bản sao cấu hình hoặc sửa JSON trước khi chạy; file chưa bị thay đổi.") from None
     return s
 
 
+@_serialized_save
 def save_settings(updates: dict[str, Any]) -> Settings:
     if not isinstance(updates, dict):
         raise ValueError("Cài đặt phải là JSON object")
@@ -159,6 +186,8 @@ def save_settings(updates: dict[str, Any]) -> Settings:
         if k not in valid_fields:
             continue
         if k in ("anthropic_api_key", "openai_api_key", "webhook_url"):
+            if not isinstance(v, str):
+                raise ValueError(f"{k} phải là chuỗi")
             if isinstance(v, str) and v.strip():
                 if k in ("anthropic_api_key", "openai_api_key") and (
                     not v.strip().isascii() or any(ord(char) < 33 or ord(char) == 127 for char in v.strip())
@@ -172,11 +201,18 @@ def save_settings(updates: dict[str, Any]) -> Settings:
                 raise ValueError(f"{k} phải là true/false")
             setattr(current, k, v)
         elif isinstance(cur_val, int):
+            if isinstance(v, bool) or isinstance(v, float) and not v.is_integer():
+                raise ValueError(f"{k} phải là số nguyên")
             setattr(current, k, int(v))
         elif isinstance(cur_val, float):
-            setattr(current, k, float(v))
+            number = float(v)
+            if not math.isfinite(number):
+                raise ValueError(f"{k} phải là số hữu hạn")
+            setattr(current, k, number)
         else:
-            setattr(current, k, str(v).strip() if isinstance(v, str) else v)
+            if not isinstance(v, str):
+                raise ValueError(f"{k} phải là chuỗi")
+            setattr(current, k, v.strip())
 
     if current.ai_provider not in AI_PROVIDERS:
         current.ai_provider = "anthropic"
@@ -187,6 +223,10 @@ def save_settings(updates: dict[str, Any]) -> Settings:
     from media.render_engine import TRANSITIONS
     from media.mascots import safe_name
     from urllib.parse import urlsplit
+    if current.openai_base_url:
+        parts = urlsplit(current.openai_base_url)
+        if parts.scheme not in ("http", "https") or not parts.netloc or parts.username or parts.password:
+            raise ValueError("Base URL cần địa chỉ HTTP/HTTPS hợp lệ và không chứa thông tin đăng nhập")
     safe_name(current.default_mascot)
     if current.render_mode not in ("visual", "stick", "cream"):
         raise ValueError("Kiểu render không hợp lệ")
@@ -208,9 +248,15 @@ def save_settings(updates: dict[str, Any]) -> Settings:
         raise ValueError("URL tải video phải dùng HTTP/HTTPS")
     if current.words_per_sec <= 0 or current.pad < 0:
         raise ValueError("Tốc độ đọc phải dương, khoảng nghỉ không âm")
+    if not 1 <= current.min_sec <= current.max_sec <= 600:
+        raise ValueError("Thời lượng cần từ 1 đến 600 giây, tối thiểu không vượt tối đa")
+    if not 1 <= current.max_attempts <= 10:
+        raise ValueError("Số lần thử lại cần từ 1 đến 10")
+    if not 0 <= current.bgm_vol <= 1 or not 0 <= current.sfx_vol <= 1:
+        raise ValueError("Âm lượng cần từ 0 đến 1")
+    if not re.fullmatch(r"[+-]\d+%", current.default_rate):
+        raise ValueError("Tốc độ giọng cần dạng +0%, +10% hoặc -5%")
 
-    SETTINGS_FILE.write_text(
-        json.dumps(asdict(current), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    from core.storage import write_json
+    write_json(SETTINGS_FILE, asdict(current))
     return current

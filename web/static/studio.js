@@ -1,5 +1,30 @@
 /* Studio extensions use the same draft and save/render actions as the main editor. */
 const studio = { mascots: [], selected: 0, job: null, timer: null, controller: null, imageUrl: null, request: 0 };
+studio.scenePageSize = 1;
+
+function renderScenePagination() {
+  const count=state.scriptDraft?.scenes?.length||0;
+  const size=studio.scenePageSize || Math.max(1,count);
+  const page=Math.floor(studio.selected/size);
+  const pages=Math.max(1,Math.ceil(count/size));
+  const start=page*size,end=Math.min(count,start+size);
+  document.querySelectorAll('#scenesContainer .scene-card').forEach(card=>{
+    const index=Number(card.dataset.idx);
+    card.classList.toggle('scene-page-hidden',index<start||index>=end);
+  });
+  document.querySelector('[data-scenes-page-info]').textContent=count?`Cảnh ${start+1}–${end}/${count} · Trang ${page+1}/${pages}`:'Chưa có cảnh';
+  document.getElementById('scenePageSize').value=String(studio.scenePageSize);
+  document.querySelectorAll('[data-scene-page]').forEach(button=>{
+    const previous=button.dataset.scenePage==='prev';
+    button.disabled=!count || (previous?page===0:page>=pages-1);
+    button.onclick=()=>selectStudioScene(previous?Math.max(0,start-size):Math.min(count-1,start+size),true);
+  });
+}
+
+document.getElementById('scenePageSize').addEventListener('change',event=>{
+  studio.scenePageSize=Number(event.target.value);
+  renderScenePagination();
+});
 const studioTransitions = { none: "Cắt cảnh", whip_pan: "Whip Pan", zoom_blur: "Zoom Blur", slide_down: "Slide Down" };
 const studioLayouts = ["figure", "card", "pills", "icons", "bignum", "bars", "steps", "compare", "checklist", "quote", "timeline", "ranking", "progress", "grid", "versus", "myth", "question", "bubble", "highlight"];
 const layoutFields = {
@@ -168,9 +193,11 @@ function renderTimeline() {
 function selectStudioScene(idx, scroll = false) {
   studio.selected = idx;
   renderTimeline();
+  renderScenePagination();
   document.querySelectorAll(".scene-card").forEach(card => card.classList.toggle("scene-selected", Number(card.dataset.idx) === idx));
   if (scroll) document.querySelector(`.scene-card[data-idx="${idx}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   $("scenePreviewTitle").textContent = `Xem trước cảnh ${idx + 1}`;
+  if(!state.scriptDraft?.scenes?.[idx])return;
   const duration = studioSceneDuration(state.scriptDraft.scenes[idx]);
   $("scenePreviewTime").max = Math.max(0, duration - 0.033).toFixed(3);
   $("scenePreviewTime").value = Math.min(Number($("scenePreviewTime").value), Number($("scenePreviewTime").max));

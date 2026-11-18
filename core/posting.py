@@ -269,6 +269,7 @@ def publish_now(filename: str) -> dict:
                 "publish_at": datetime.now(TZ).isoformat(), "status": "submitting",
                 "attempts": 1, "fb_video_id": None, "error": None,
                 "upload_started_at": datetime.now(TZ).isoformat()}
+        item["upload_pid"] = os.getpid()
         idx = len(items)
         items.append(item)
         q.save_queue(items)
@@ -290,6 +291,7 @@ def submit_one(idx: int) -> dict:
         output_video(Path(item["video"]).name)
         item.update(status="submitting", attempts=item.get("attempts", 0) + 1, error=None)
         item["upload_started_at"] = datetime.now(TZ).isoformat()
+        item["upload_pid"] = os.getpid()
         q.save_queue(items)
         claimed = dict(item)
     return _send_claimed(idx, claimed)

@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import re
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -21,15 +20,11 @@ SLOTS = ((7, 30), (12, 30), (20, 0))
 
 
 def _write(path: Path, data: dict) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w", encoding="utf-8") as stream:
-        json.dump(data, stream, ensure_ascii=False, indent=2)
-        stream.flush()
-        os.fsync(stream.fileno())
-    tmp.replace(path)
+    save_json(path, data)
 
 
 def _event(job: Path, state: dict, stage: str, level: str, message: str, code: str = "") -> None:
+    state['worker_pid'] = os.getpid()
     state.update(updated_at=datetime.now(posting.TZ).isoformat(), stage=stage, message=message)
     if level == "error":
         state["error"] = message
@@ -145,17 +140,10 @@ def run_job(slug: str, settings: Settings | None = None, on_progress=None) -> di
             if cfg_path.exists():
                 cfg = load_json(cfg_path)
             else:
-                for attempt in range(3):
-                    try:
-                        brief = step_analyze(idea, job, s, on_progress=progress)
-                        cfg = step_write_script(brief, job, s, on_progress=progress)
-                        break
-                    except FatalAIError:
-                        raise
-                    except Exception:
-                        if attempt == 2:
-                            raise
-                        time.sleep(2 ** attempt)
+                # Each AI step already owns its bounded retry budget.
+                brief = step_analyze(idea, job, s, on_progress=progress)
+                cfg = step_write_script(brief, job, s, on_progress=progress)
+            state['quality_warnings'] = cfg.get('quality_warnings', [])
             state["script"] = "generated"
             _event(job, state, "script", "info", "Đã tạo kịch bản")
             errors = validate_script(cfg, s, strict_scene_count=False, strict_duration=False)

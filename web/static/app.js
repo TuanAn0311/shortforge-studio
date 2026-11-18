@@ -1,5 +1,6 @@
 const state = {
   jobs: [],
+  jobsLoaded: false,
   activeSlug: null,
   activeJob: null,
   scriptDraft: null,
@@ -296,6 +297,7 @@ $("btnRunBatch").addEventListener("click", async () => {
 async function loadJobs() {
   const data = await api("/api/jobs");
   state.jobs = data.jobs || [];
+  state.jobsLoaded = true;
   renderJobsList();
 }
 
@@ -625,10 +627,13 @@ function bindSceneEvents() {
         const arr = state.scriptDraft.scenes;
         if (act === "up" && idx > 0) {
           [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+          studio.selected = idx - 1;
         } else if (act === "down" && idx < arr.length - 1) {
           [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]];
+          studio.selected = idx + 1;
         } else if (act === "del" && arr.length > 1) {
           arr.splice(idx, 1);
+          studio.selected = Math.min(idx, arr.length - 1);
         } else if (act === "clear_bg") {
           arr[idx].bg = "";
         }
@@ -677,6 +682,7 @@ $("btnAddScene").addEventListener("click", () => {
     sfx: true,
     voice_text: "Lời thoại cho cảnh mới.",
   });
+  studio.selected = state.scriptDraft.scenes.length - 1;
   renderScriptEditor();
 });
 

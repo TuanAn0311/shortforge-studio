@@ -29,7 +29,7 @@ def parse_json(text: str) -> dict[str, Any]:
     cleaned = re.sub(r"\s*```$", "", cleaned)
 
     try:
-        data = json.loads(cleaned)
+        data = json.loads(cleaned, parse_constant=_invalid_number)
         if isinstance(data, dict):
             return data
     except json.JSONDecodeError:
@@ -39,11 +39,57 @@ def parse_json(text: str) -> dict[str, Any]:
     if idx == -1:
         raise ValueError("phản hồi không chứa JSON")
 
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(parse_constant=_invalid_number)
     obj, _ = decoder.raw_decode(cleaned[idx:])
     if not isinstance(obj, dict):
         raise ValueError("JSON gốc phải là object")
     return obj
+
+
+def _invalid_number(value):
+    raise ValueError("AI trả về số không hữu hạn.")
+
+
+def _provider_error(provider, error):
+    # Provider messages can include a rejected API key or credential-bearing URL.
+    status = getattr(error, 'status_code', None)
+    summary = f"{provider}: {type(error).__name__}" + (f" (HTTP {status})" if status else '')
+    if status in (401, 403):
+        return summary + ". Kiểm tra API key và quyền truy cập model trong Cài đặt."
+    if status == 404:
+        return summary + ". Kiểm tra tên model và Base URL."
+    if status == 429:
+        return summary + ". Kiểm tra quota/Billing và giới hạn request của project API; nếu còn quota, hãy đợi trước khi thử lại."
+    if status and status >= 500:
+        return summary + ". Nhà cung cấp đang gặp lỗi máy chủ."
+    names, cause = set(), error
+    for _ in range(8):
+        if cause is None:
+            break
+        names.add(type(cause).__name__)
+        cause = cause.__cause__
+    if 'UnsupportedProtocol' in names:
+        return summary + ". Base URL thiếu giao thức HTTP/HTTPS hoặc không hợp lệ; kiểm tra Cài đặt."
+    if names & {'SSLCertVerificationError', 'SSLError'}:
+        return summary + ". Không xác minh được TLS; kiểm tra chứng chỉ/proxy, không tắt xác minh SSL."
+    if names & {'gaierror'}:
+        return summary + ". Không phân giải được DNS; kiểm tra mạng và Base URL."
+    if any('Timeout' in name for name in names):
+        return summary + ". Hết thời gian chờ; kiểm tra mạng hoặc tình trạng nhà cung cấp."
+    if names & {'APIConnectionError', 'ConnectError'}:
+        return summary + ". Không kết nối được; kiểm tra mạng, proxy và Base URL."
+    return summary
+
+
+def _quota_exhausted(error):
+    body = getattr(error, 'body', None)
+    if not isinstance(body, dict):
+        return False
+    detail = body.get('error', body)
+    if not isinstance(detail, dict):
+        return False
+    exhausted = ('insufficient_quota', 'billing_hard_limit_reached', 'billing_not_active')
+    return detail.get('code') in exhausted or detail.get('type') in exhausted
 
 
 def _call_anthropic(
@@ -59,7 +105,7 @@ def _call_anthropic(
         raise FatalAIError("Thiếu ANTHROPIC_API_KEY. Hãy nhập API key trong Cài đặt hoặc file .env.")
 
     _check_api_key(api_key, "ANTHROPIC_API_KEY")
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, timeout=120, max_retries=0)
     kwargs: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
@@ -70,9 +116,10 @@ def _call_anthropic(
         kwargs["tools"] = tools
 
     try:
-        resp = client.messages.create(**kwargs)
+        with client:
+            resp = client.messages.create(**kwargs)
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.BadRequestError, anthropic.NotFoundError) as e:
-        raise FatalAIError(f"Lỗi Anthropic API: {e}") from e
+        raise FatalAIError(_provider_error("Anthropic", e)) from None
 
     return "".join(
         getattr(b, "text", "")
@@ -94,19 +141,26 @@ def _call_openai_compatible(
         raise FatalAIError("Thiếu OPENAI_API_KEY (hoặc Base URL cho local LLM). Hãy cấu hình trong Cài đặt.")
 
     _check_api_key(api_key, "OPENAI_API_KEY")
-    client = openai.OpenAI(api_key=api_key or "local", base_url=base_url)
+    # An empty OPENAI_BASE_URL in .env is inherited by the SDK as a relative URL.
+    # Supply the real default explicitly so an empty setting means OpenAI.
+    options = dict(api_key=api_key or "local", timeout=120, max_retries=0,
+                   base_url=base_url or "https://api.openai.com/v1")
+    client = openai.OpenAI(**options)
     try:
-        resp = client.chat.completions.create(
-            model=model,
-            max_tokens=max_tokens,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-        )
+        with client:
+            resp = client.chat.completions.create(
+                model=model,
+                max_tokens=max_tokens,
+                messages=[
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            )
     except (openai.AuthenticationError, openai.PermissionDeniedError, openai.BadRequestError, openai.NotFoundError) as e:
-        raise FatalAIError(f"Lỗi OpenAI-compatible API: {e}") from e
+        raise FatalAIError(_provider_error("OpenAI-compatible", e)) from None
 
+    if not resp.choices:
+        raise ValueError("AI không trả về nội dung.")
     msg = resp.choices[0].message
     return msg.content or ""
 
@@ -140,8 +194,11 @@ def ask_json(
             openai.RateLimitError,
             openai.InternalServerError,
         ) as e:
-            last = e
-            time.sleep(2 ** i * 2)
+            if _quota_exhausted(e):
+                raise FatalAIError("AI hết quota hoặc hạn mức thanh toán (HTTP 429). Kiểm tra Billing/Usage của tài khoản API; hệ thống đã dừng retry.") from None
+            last = RuntimeError(_provider_error('AI', e))
+            if i + 1 < retries:
+                time.sleep(2 ** i * 2)
         except ValueError as e:
             last = e
 

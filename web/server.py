@@ -5,9 +5,11 @@ from concurrent.futures import ThreadPoolExecutor
 import copy
 from dataclasses import dataclass, field
 import json
+import os
 import time
 from pathlib import Path
 import shutil
+import subprocess
 import threading
 import traceback
 from typing import Any
@@ -65,6 +67,12 @@ class JobRunner:
         self._pool = ThreadPoolExecutor(max_workers=2)
         self._jobs: dict[str, RuntimeStatus] = {}
 
+    def drain(self):
+        """Finish accepted work before releasing the application instance lock."""
+        self._pool.shutdown(wait=True)
+        # Permit repeated lifespan cycles (e.g. embedded clients) without stale executors.
+        self._pool = ThreadPoolExecutor(max_workers=2)
+
     def get_status(self, slug: str) -> dict[str, Any]:
         with self._lock:
             st = self._jobs.get(slug)
@@ -97,15 +105,27 @@ class JobRunner:
         msg = f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
         for lp, q in subs:
             try:
-                lp.call_soon_threadsafe(q.put_nowait, msg)
+                lp.call_soon_threadsafe(self._enqueue, q, msg)
             except RuntimeError:
                 pass
 
+    @staticmethod
+    def _enqueue(queue: asyncio.Queue, message: str) -> None:
+        # Execute on the subscriber's event loop. Prefer recent progress and done
+        # events over stale messages without raising QueueFull in a callback.
+        if queue.full():
+            queue.get_nowait()
+        queue.put_nowait(message)
+
     def start(self, slug: str, stage: str, force: bool = False) -> None:
+        if stage not in ("all", "analyze", "script", "render"):
+            raise ValueError("Giai đoạn chạy không hợp lệ.")
         with self._lock:
             st = self._jobs.setdefault(slug, RuntimeStatus())
             if st.running:
                 raise RuntimeError("Job này đang chạy, vui lòng đợi xong.")
+            if sum(item.running for item in self._jobs.values()) >= 100:
+                raise RuntimeError("Đã có 100 job đang xử lý hoặc chờ; hãy đợi trước khi thêm.")
             st.running = True
             st.stage = "Đang khởi chạy..."
             st.progress = 2
@@ -119,8 +139,11 @@ class JobRunner:
         with self._lock:
             if any(self._jobs.get(slug, RuntimeStatus()).running for slug in slugs):
                 raise RuntimeError("Một job đang chạy; hãy đợi hoặc thử lại.")
+            if sum(item.running for item in self._jobs.values()) + len(slugs) > 100:
+                raise RuntimeError("Hàng chờ tối đa 100 job; hãy đợi trước khi thêm.")
             for slug in slugs:
-                self._jobs[slug] = RuntimeStatus(running=True, stage="Đang chờ", progress=0)
+                st = self._jobs.setdefault(slug, RuntimeStatus())
+                st.running, st.stage, st.progress, st.error = True, "Đang chờ", 0, ""
 
         def worker():
             for pos, slug in enumerate(slugs):
@@ -154,9 +177,7 @@ class JobRunner:
         self._pool.submit(worker)
 
     def _run_worker(self, slug: str, stage: str, force: bool) -> None:
-        settings = load_settings()
-        job_dir = safe_child(settings.jobs_path, slug)
-        idea = (job_dir / "idea.txt").read_text(encoding="utf-8").strip() if (job_dir / "idea.txt").exists() else slug
+        job_dir = None
 
         def on_log(line: str) -> None:
             self._emit(slug, "log", {"line": line})
@@ -169,6 +190,9 @@ class JobRunner:
             self._emit(slug, "status", self.get_status(slug))
 
         try:
+            settings = load_settings()
+            job_dir = safe_child(settings.jobs_path, slug)
+            idea = (job_dir / "idea.txt").read_text(encoding="utf-8").strip() if (job_dir / "idea.txt").exists() else slug
             if stage == "analyze":
                 step_analyze(idea, job_dir, settings, on_log, on_progress, force=True)
                 on_progress("Đã phân tích brief", 100)
@@ -198,9 +222,13 @@ class JobRunner:
             self._emit(slug, "done", {"ok": True, **self.get_status(slug)})
         except Exception as e:
             msg = str(e)
-            job_log(job_dir, f"lỗi: {msg}", on_log)
-            if not isinstance(e, FatalAIError):
-                job_log(job_dir, traceback.format_exc(), on_log)
+            try:
+                if job_dir is not None:
+                    job_log(job_dir, f"lỗi: {msg}", on_log)
+                    if not isinstance(e, FatalAIError):
+                        job_log(job_dir, traceback.format_exc(), on_log)
+            except OSError:
+                pass  # A disk/log failure must still release the running state.
             with self._lock:
                 st = self._jobs[slug]
                 st.running = False
@@ -343,8 +371,14 @@ async def api_list_jobs(request):
 
 async def api_create_job(request):
     body = await request.json()
+    if not isinstance(body.get("idea", ""), str):
+        return _err("Ý tưởng phải là chuỗi văn bản.")
     idea = str(body.get("idea", "")).strip()
     mode = str(body.get("mode", "full_auto")).strip()
+    if mode not in ("manual", "script_only", "draft", "full_auto"):
+        return _err("Chế độ tạo video không hợp lệ.")
+    if "auto_render" in body and not isinstance(body["auto_render"], bool):
+        return _err("auto_render phải là true/false.")
     if not idea:
         return _err("Vui lòng nhập ý tưởng video.")
 
@@ -376,6 +410,10 @@ async def api_batch_jobs(request):
     body = await request.json()
     raw_ideas = body.get("ideas") or []
     mode = str(body.get("mode", "full_auto"))
+    if not isinstance(raw_ideas, list) or len(raw_ideas) > 100 or any(not isinstance(x, str) for x in raw_ideas):
+        return _err("Cần danh sách tối đa 100 ý tưởng dạng văn bản.")
+    if mode not in ("script_only", "full_auto", "draft"):
+        return _err("Chế độ tạo hàng loạt không hợp lệ.")
     ideas = [str(x).strip() for x in raw_ideas if str(x).strip() and not str(x).strip().startswith("#")]
     if not ideas:
         return _err("Danh sách ý tưởng trống.")
@@ -400,8 +438,10 @@ async def api_batch_scripts(request):
         return _err("Dữ liệu JSON không hợp lệ.")
 
     raw_items = body.get("items")
-    auto_render = bool(body.get("auto_render", True))
-    if not isinstance(raw_items, list) or not raw_items:
+    auto_render = body.get("auto_render", True)
+    if not isinstance(auto_render, bool):
+        return _err("auto_render phải là true/false.")
+    if not isinstance(raw_items, list) or not raw_items or len(raw_items) > 100:
         return _err("Danh sách script trống.")
 
     s = load_settings()
@@ -417,11 +457,12 @@ async def api_batch_scripts(request):
             script_cfg = copy.deepcopy(entry)
             raw_idea = str(entry.get("idea") or "").strip()
 
+        if script_cfg.get("title") and not isinstance(script_cfg["title"], dict):
+            return _err(f"Script #{idx}: title phải là object.")
         title_text = str((script_cfg.get("title") or {}).get("text") or "").strip()
         caption_text = str(script_cfg.get("caption") or "").strip()
         idea = raw_idea or title_text or caption_text[:50] or f"Script {idx}"
 
-        script_cfg["render_mode"] = resolve_render_mode(script_cfg, s)
         errs = validate_script(script_cfg, s, strict_scene_count=False, strict_duration=False)
         if errs:
             return _err(f"Script #{idx} ({idea}): {'; '.join(errs)}")
@@ -671,20 +712,40 @@ async def api_list_music(request):
 
 
 async def api_upload_music(request):
-    s = load_settings()
-    form = await request.form()
-    up = form.get("file")
-    if up is None or not getattr(up, "filename", ""):
-        return _err("Chưa chọn file nhạc.")
-    ext = Path(up.filename).suffix.lower()
-    if ext not in (".mp3", ".wav", ".m4a"):
-        return _err("Chỉ hỗ trợ định dạng .mp3, .wav, .m4a")
-    s.music_path.mkdir(parents=True, exist_ok=True)
-    safe_name = Path(up.filename).name
-    dest = safe_child(s.music_path, safe_name)
-    content = await up.read()
-    dest.write_bytes(content)
-    return JSONResponse({"ok": True, "filename": safe_name})
+    from starlette.datastructures import UploadFile
+    from starlette.exceptions import HTTPException
+    from core.storage import temporary_output
+    limit = 100 * 1024 * 1024
+    try:
+        async with request.form(max_files=1, max_fields=4) as form:
+            up = form.get("file")
+            if not isinstance(up, UploadFile) or not up.filename:
+                return _err("Hãy chọn file âm thanh.")
+            if Path(up.filename).suffix.lower() not in (".mp3", ".wav", ".m4a"):
+                return _err("Chỉ hỗ trợ .mp3, .wav, .m4a.")
+            settings = load_settings()
+            settings.music_path.mkdir(parents=True, exist_ok=True)
+            filename = Path(up.filename).name
+            dest = safe_child(settings.music_path, filename)
+            with temporary_output(dest) as temporary:
+                size = 0
+                with open(temporary, "wb") as stream:
+                    while chunk := await up.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > limit:
+                            raise HTTPException(413, "File nhạc vượt giới hạn 100 MB.")
+                        await asyncio.to_thread(stream.write, chunk)
+                try:
+                    await asyncio.to_thread(audio.probe_duration, temporary)
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    raise ValueError("File âm thanh không hợp lệ.") from None
+            return JSONResponse({"ok": True, "filename": filename})
+    except HTTPException as exc:
+        return _err(str(exc.detail), exc.status_code)
+    except ValueError:
+        return _err("File âm thanh hoặc yêu cầu upload không hợp lệ.")
+    except OSError:
+        return _err("Không lưu được nhạc. Kiểm tra dung lượng đĩa và quyền truy cập.", 503)
 
 
 async def api_get_music(request):
@@ -791,3 +852,10 @@ routes = [
 
 app = Starlette(debug=False, routes=routes, lifespan=lifespan)
 app.add_middleware(LiveAssetCache)
+from web.json_validation import JSONValidation
+app.add_middleware(JSONValidation)
+from web.request_guard import LocalRequestGuard
+app.add_middleware(LocalRequestGuard)
+if os.getenv("SHORTFORGE_PRODUCTION") == "1":
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])

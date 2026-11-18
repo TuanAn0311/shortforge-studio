@@ -1,0 +1,58 @@
+{
+  "render_mode": "cream",
+  "mascot": "none",
+  "title": {
+    "text": "Giữ nhịp học mỗi ngày",
+    "duration": 2
+  },
+  "outro": {
+    "text": "Cùng bắt đầu nhé",
+    "duration": 2
+  },
+  "caption": "Một cách học nhẹ nhàng cho ngày bận rộn.",
+  "hashtags": [
+    "#hoctap"
+  ],
+  "scenes": [
+    {
+      "layout": "question",
+      "question": "Mở sách rồi lại cầm điện thoại?",
+      "answer": "Bắt đầu thật nhỏ.",
+      "mascot_pose": "idea_question",
+      "voice_text": "Tối muộn, bạn mở sách rồi lại cầm điện thoại. Trang đầu vẫn chưa đọc, nhưng đã thấy mệt và muốn để ngày mai."
+    },
+    {
+      "layout": "steps",
+      "steps": [
+        "Cất điện thoại",
+        "Mở trang cần đọc",
+        "Đọc một đoạn"
+      ],
+      "mascot_pose": "teach_explain",
+      "voice_text": "Hãy cất điện thoại khỏi bàn, mở đúng trang cần đọc và chọn một đoạn ngắn. Bắt đầu nhỏ giúp việc học bớt nặng nề."
+    },
+    {
+      "layout": "card",
+      "card": {
+        "author": "Cú",
+        "text": "Chọn bước đầu thật nhỏ.",
+        "footer": "Theo nhịp riêng của bạn"
+      },
+      "mascot_pose": "idea_bulb",
+      "voice_text": "Bạn không cần làm hết mọi thứ ngay. Khi hoàn thành đoạn đầu, hãy tự quyết định đọc tiếp hay nghỉ, tùy sức hôm nay."
+    },
+    {
+      "layout": "quote",
+      "quote": "Đều đặn mỗi ngày giúp bạn giữ nhịp.",
+      "who": "Cú",
+      "mascot_pose": "react_confident",
+      "voice_text": "Đều đặn mỗi ngày giúp bạn giữ nhịp. Điều quan trọng là một bước có thể lặp lại, thay vì kế hoạch khiến bạn ngại bắt đầu."
+    },
+    {
+      "layout": "bubble",
+      "text": "Tối nay, cất điện thoại và đọc một đoạn.",
+      "mascot_pose": "idea_thumbs",
+      "voice_text": "Tối nay, trước khi ngủ, hãy cất điện thoại và đọc một đoạn ngắn. Sau đó ghi lại điều mình nhớ để sáng mai xem lại."
+    }
+  ]
+}

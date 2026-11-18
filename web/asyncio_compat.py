@@ -1,6 +1,8 @@
 """Handle only Windows' reset-during-transport-shutdown callback error."""
 import asyncio
 import sys
+from core.config import BASE_DIR
+from core.file_lock import process_lock
 from contextlib import asynccontextmanager
 
 
@@ -27,7 +29,15 @@ async def lifespan(app):
     if sys.platform == "win32":
         loop.set_exception_handler(handler)
     try:
-        yield
+        # One Studio worker owns local jobs; a second server must not recover live work.
+        with process_lock(BASE_DIR / 'work' / '.studio.lock', timeout=0):
+            from core.recovery import recover_interrupted
+            await asyncio.to_thread(recover_interrupted)
+            try:
+                yield
+            finally:
+                from web.server import runner
+                await asyncio.to_thread(runner.drain)
     finally:
         if loop.get_exception_handler() is handler:
             loop.set_exception_handler(previous)

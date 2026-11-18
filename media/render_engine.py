@@ -5,7 +5,6 @@ from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 import multiprocessing
 import math
-import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageFilter
@@ -126,27 +125,9 @@ def render_video(mode, scenes, out_path, pad=0.4, work="work", on_progress=None,
     frames = max(1, round(plan[-1]["end"] * FPS))
     options = dict(mode=mode, scenes=scenes, pad=pad, work=work,
                    transition=transition, transition_duration=transition_duration)
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", *encoder_args(encoder), str(out_path)]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    from media.frame_writer import write_rgb_video
     source = ordered_frames(options, frames, min(4, max(1, int(workers))))
-    try:
-        for f, data in enumerate(source):
-            proc.stdin.write(data)
-            if on_progress and (f % 15 == 0 or f == frames - 1):
-                on_progress(f + 1, frames)
-        proc.stdin.close()
-        if proc.wait() != 0:
-            raise RuntimeError(f"FFmpeg dựng hình thất bại ({encoder})")
-    except BaseException:
-        proc.kill()
-        proc.wait()
-        raise
-    finally:
-        source.close()
-        if not proc.stdin.closed:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
+    write_rgb_video(source, out_path, width=W, height=H, fps=FPS,
+                    encoding=encoder_args(encoder), on_progress=on_progress,
+                    total_frames=frames, error_message=f"FFmpeg render failed ({encoder})")
     return plan
